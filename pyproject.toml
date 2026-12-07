@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0"]
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
+docs = ["matplotlib", "nbformat", "nbclient", "ipykernel"]
 dev = ["pytest>=7", "rdata>=0.11", "matplotlib>=3.7"]
 
 [tool.hatch.build.targets.wheel]

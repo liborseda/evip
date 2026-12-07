@@ -32,7 +32,7 @@ DATASETS = {
     "nidd.thresh": "High levels of the River Nidd, Yorkshire, above a threshold of 65.",
     "siemens": "Daily log returns on Siemens share price, 1973-01-02 to 1996-07-23.",
     "sp.raw": "Daily closing values of the S&P index, 1960-01-04 to 1993-06-11.",
-    "spto87": "Daily log returns on the S&P index, 1960-01-05 to 1987-10-16.",
+    "spto87": "Daily returns on the S&P index in per cent, 100*(P_t/P_{t-1} - 1), 1960-01-05 to 1987-10-16 (evir's documentation calls them log returns; they match sp.raw as simple returns).",
 }
 
 

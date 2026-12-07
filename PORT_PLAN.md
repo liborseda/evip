@@ -131,7 +131,7 @@ built inside the reference script, so parity is still checked.
 | **5** ✔ | `pot` (point process) + declustering | `legacy=True` identical to R; works with `gpd_q`/`gpd_sfall`/`riskmeasures` (82 tests pass) |
 | **6** ✔ | `gpdbiv`, `interpret_gpdbiv` | `legacy=True` matches R (likelihood bit-exact, fits ≤1e-10); default reaches R's tightly converged optimum (93 tests pass) |
 | **7** ✔ | matplotlib layer (`plot.py`, `.plot()` on fits); R's `lowess` and `acf` ports | lowess/acf match R; plots draw exactly the computed numbers; visual check of every plot (105 tests pass) |
-| 8 | (later) explanatory guides / notebooks reproducing the 4 evir demos and McNeil's danish analysis | |
+| **8** ✔ | guides: 6 executed Jupyter notebooks (`notebooks/`, built by `scripts/build_notebooks.py`) covering the 4 evir demos, McNeil's danish analysis and evir vs evip | every number quoted in the text checked against the outputs |
 
 Phases 1–3 are mostly mechanical. Most of the risk is in phase 4 (profile
 likelihoods + spline) and phase 6 (bivariate likelihood).

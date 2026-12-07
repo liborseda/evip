@@ -73,7 +73,7 @@
     "last_date": "1987-10-16",
     "sum": 177.70413891042537,
     "sha256_values": "f849e2a9cf53a7d3d285dc536ba05b39881fa3d8953fc09b1e96cd7ce5d7c61c",
-    "description": "Daily log returns on the S&P index, 1960-01-05 to 1987-10-16.",
+    "description": "Daily returns on the S&P index in per cent, 100*(P_t/P_{t-1} - 1), 1960-01-05 to 1987-10-16 (evir's documentation calls them log returns; they match sp.raw as simple returns).",
     "source": "evir 1.7-4 (CRAN), data/spto87.rda"
   }
 }
