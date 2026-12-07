@@ -69,7 +69,23 @@ bv.plot("survival")                          # contours of P(X > x, Y > y)
 | `nidd.thresh` | 154 | – | River Nidd levels above 65 |
 | `siemens` | 6146 | 1973-01-02 – 1996-07-23 | Siemens daily log returns |
 | `sp.raw` | 8415 | 1960-01-04 – 1993-06-11 | S&P 500 daily closes |
-| `spto87` | 6985 | 1960-01-05 – 1987-10-16 | S&P 500 daily log returns |
+| `spto87` | 6985 | 1960-01-05 – 1987-10-16 | S&P 500 daily returns in % (simple returns; evir says log returns) |
+
+## Guides
+
+Jupyter notebooks in [`notebooks/`](notebooks), with outputs:
+
+| notebook | topic |
+|---|---|
+| [00 Introduction](notebooks/00_introduction.ipynb) | EVT in brief, GEV and GPD, the data sets, a map of the package |
+| [01 Danish fire losses](notebooks/01_danish_fire_pot.ipynb) | peaks over thresholds step by step: tail diagnostics, GPD fit, VaR and expected shortfall with profile-likelihood intervals, threshold sensitivity |
+| [02 BMW returns](notebooks/02_bmw_returns_pot.ipynb) | heavy-tailed returns, clustering (extremal index), declustering, the point-process model |
+| [03 S&P 500 and the 1987 crash](notebooks/03_sp500_block_maxima.ipynb) | block maxima, GEV and Gumbel, return levels |
+| [04 BMW and Siemens](notebooks/04_bmw_siemens_bivariate.ipynb) | joint extremes with the bivariate logistic model |
+| [05 evir vs evip](notebooks/05_evir_vs_evip.ipynb) | the bugs evip fixes, and `legacy=True` |
+
+They are generated and executed by `scripts/build_notebooks.py`
+(`pip install -e ".[docs]"`).
 
 ## Development
 

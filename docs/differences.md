@@ -272,6 +272,10 @@ after plotting).
 
 ### Other API differences (no numerical change)
 
+* Data: evir documents `spto87` as daily log returns on the S&P 500. They
+  are simple returns in per cent, `100 * (P_t/P_{t-1} - 1)`, matching
+  `sp.raw` to 1e-14. The values are unchanged; evip's description says so.
+
 * `rgev`, `rgpd` take `random_state` (seed or `numpy.random.Generator`).
   Variates cannot match R's RNG stream; they use the same inversion method.
 * `findthresh` raises `ValueError` for `ne` outside `1..n` (R returns `NA`).
