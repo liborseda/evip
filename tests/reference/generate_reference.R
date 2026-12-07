@@ -9,6 +9,10 @@
 # No packages beyond evir are needed.
 
 suppressPackageStartupMessages(library(evir))
+# Calendar blocks in evir depend on the session time zone (as.POSIXlt) and on
+# string collation (tapply over pasted keys); pin both so fixtures are stable.
+Sys.setenv(TZ = "UTC")
+invisible(Sys.setlocale("LC_COLLATE", "C"))
 args <- commandArgs(trailingOnly = TRUE)
 out_dir <- if (length(args)) args[1] else "fixtures"
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -144,6 +148,84 @@ oh <- list(
   gpd_excess = exc, gpd_par = fit$par, gpd_hess = fit$hessian,
   gpd_par2 = c(0.4, 8), gpd_hess2 = optimHess(c(0.4, 8), gpd_nll, tmp = exc))
 save_fixture(list(spline = sp, ppoints = pp, seq = seqs, optimhess = oh), "rcompat")
+
+# ---- Phase 2: gpd, riskmeasures, gev, gumbel ---------------------------------
+data(nidd.annual)
+data(nidd.thresh)
+data(siemens)
+data(spto87)
+tight <- list(reltol = 1e-14, maxit = 1e5)
+fitinfo <- function(f) list(par_ests = f$par.ests, par_ses = f$par.ses,
+                            varcov = as.numeric(f$varcov),
+                            nllh_final = f$nllh.final,
+                            converged = if (is.na(f$converged)) NULL else f$converged)
+set.seed(7)
+bdata <- rbeta(3000, 2, 3)   # bounded tail: xi < 0
+gpd_cases <- list(
+  list(name = "danish_u10",   data = "danish",      threshold = 10),
+  list(name = "danish_ne200", data = "danish",      nextremes = 200),
+  list(name = "nidd_u70",     data = "nidd.thresh", threshold = 70),
+  list(name = "bmwloss_ne150", data = "-bmw",       nextremes = 150),
+  list(name = "beta_u06",     data = "beta",        threshold = 0.6))
+getdata <- function(nm) switch(nm, danish = danish, nidd.thresh = nidd.thresh,
+                               "-bmw" = -bmw, beta = bdata)
+gpd_out <- list()
+for (cs in gpd_cases) {
+  x <- as.numeric(getdata(cs$data))
+  u <- if (is.null(cs$threshold)) NA else cs$threshold
+  ne <- if (is.null(cs$nextremes)) NA else cs$nextremes
+  r <- list(name = cs$name, data = cs$data, threshold_arg = u, nextremes_arg = ne)
+  if (cs$data == "beta") r$values <- x
+  for (cfg in list(list("ml_observed", "ml", "observed", list()),
+                   list("ml_expected", "ml", "expected", list()),
+                   list("ml_observed_tight", "ml", "observed", tight),
+                   list("pwm", "pwm", "observed", list()))) {
+    f <- suppressWarnings(if (length(cfg[[4]]))
+      gpd(x, threshold = u, nextremes = ne, method = cfg[[2]],
+          information = cfg[[3]], control = cfg[[4]])
+    else gpd(x, threshold = u, nextremes = ne, method = cfg[[2]], information = cfg[[3]]))
+    r[[cfg[[1]]]] <- c(fitinfo(f), list(threshold = f$threshold,
+                       n_exceed = f$n.exceed, p_less_thresh = f$p.less.thresh))
+  }
+  gpd_out[[length(gpd_out) + 1]] <- r
+}
+fd <- gpd(danish, threshold = 10)
+rm_p <- c(0.95, 0.99, 0.995, 0.999, 0.9999)
+rmeas <- riskmeasures(fd, rm_p)
+
+gev_cases <- list(
+  list(name = "nidd_annual",      data = "nidd.annual", block = NA),
+  list(name = "bmw_semester",     data = "bmw",   block = "semester"),
+  list(name = "bmwloss_quarter",  data = "-bmw",  block = "quarter"),
+  list(name = "danish_month",     data = "danish", block = "month"),
+  list(name = "spto87loss_year",  data = "-spto87", block = "year"),
+  list(name = "siemensloss_b100", data = "-siemens", block = 100),
+  list(name = "bmw_b50",          data = "bmw",   block = 50))
+getdata2 <- function(nm) switch(nm, nidd.annual = nidd.annual, bmw = bmw,
+  "-bmw" = structure(-as.numeric(bmw), times = attributes(bmw)$times),
+  danish = danish,
+  "-spto87" = structure(-as.numeric(spto87), times = attributes(spto87)$times),
+  "-siemens" = -siemens)
+gev_out <- list()
+for (cs in gev_cases) {
+  x <- getdata2(cs$data)
+  r <- list(name = cs$name, data = cs$data, block = cs$block)
+  f <- suppressWarnings(gev(x, block = cs$block))
+  r$default <- c(fitinfo(f), list(maxima = f$data, n = f$n, n_all = f$n.all))
+  f <- suppressWarnings(gev(x, block = cs$block, control = tight))
+  r$tight <- c(fitinfo(f), list(maxima = f$data))
+  if (!is.character(cs$block)) {
+    g <- suppressWarnings(gumbel(x, block = cs$block))
+    r$gumbel <- c(fitinfo(g), list(maxima = g$data))
+    g <- suppressWarnings(gumbel(x, block = cs$block, control = tight))
+    r$gumbel_tight <- fitinfo(g)
+  }
+  gev_out[[length(gev_out) + 1]] <- r
+}
+save_fixture(list(gpd = gpd_out,
+                  riskmeasures = list(p = rm_p, quantile = rmeas[, "quantile"],
+                                      sfall = rmeas[, "sfall"]),
+                  gev = gev_out), "fits")
 
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))

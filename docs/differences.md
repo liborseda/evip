@@ -21,6 +21,58 @@ fixed path. Bug ids refer to `PORT_PLAN.md` §3.
   rule for a negative-zero base (`qgev(1, legacy=True)` is `+Inf` as in R).
 * A non-positive scale gives NaN (evir: arbitrary values).
 
+### Optimiser: evir's estimates are only partly converged
+`gpd`, `gev`, `gumbel` (and later `pot`, `gpdbiv`)
+
+evir calls `optim()` with its defaults: Nelder–Mead, `reltol` 1.49e-8,
+`maxit` 500. That stops before the optimum: for `gpd(danish, threshold = 10)`
+evir gives ξ = 0.496806, while the maximum-likelihood estimate is 0.496985
+(R itself with `reltol = 1e-14` agrees with evip to 1e-6).
+
+* evip ports R's Nelder–Mead (`_optim.nmmin`) line by line.
+* **Default:** run it with `reltol` 1e-13 and `maxit` 20000, restarted from its
+  own solution until the value stops improving.
+* **`legacy=True`:** R's defaults. This reproduces evir's estimates and
+  log-likelihoods bit for bit on every reference fit.
+* Standard errors (observed information) use a port of R's `optimHess` in
+  both modes.
+* evir passes `...` to `optim`; evip takes `control={"reltol":…, "maxit":…}`.
+  Other `optim` methods are not offered.
+
+### B8 and ξ = 0 in the likelihoods
+* GEV: evir accepts σ = 0 and points on the boundary (`y = 0`, giving
+  `log(0)`); evip requires σ > 0 and `y > 0`.
+* GPD: evir's likelihood penalises ξ = 0 exactly (division by zero); evip
+  uses the exponential likelihood there, and `log1p` for accuracy near 0.
+* Gumbel: σ = 0 excluded.
+* An infeasible point is `inf` (evir: the penalty `1e6`).
+
+### B3: short final block
+`gev(x, block = k)` with `len(x) % k != 0` keeps a short last block, like
+evir, but now warns, as evir's `gumbel` already did. `legacy=True` keeps
+`gev` silent.
+
+### B4: calendar blocks (`"semester"`, `"quarter"`, `"month"`, `"year"`)
+* evir keys blocks by the string `paste(year - 1900, period)` and `tapply`
+  sorts those keys as strings, so months come out as 0, 1, 10, 11, 2, …. For
+  `gev` this only changes the order of `fit$data`, not the estimates; for
+  `exindex` (phase 3) it picks the wrong "first and last" blocks. evip uses
+  chronological order; `legacy=True` reproduces the string order (C-locale
+  collation).
+* evir converts the dates with `as.POSIXlt` **in the R session's time zone**.
+  The dataset dates are midnight UTC, so in, e.g., a US time zone every
+  observation moves to the previous day and month/quarter/year boundaries
+  shift. evir's results therefore depend on where it is run. evip uses the
+  dates as stored; the reference fixtures are generated with `TZ=UTC`.
+* evip's `gumbel` accepts calendar blocks too (evir's fails with them).
+
+### `riskmeasures`
+* ξ = 0 uses the exponential limit for the quantile.
+* The expected shortfall is `inf` for ξ ≥ 1, where it does not exist (evir
+  returns a meaningless, often negative, number).
+* A warning is issued for `p ≤ p_less_thresh`, where the tail estimator
+  extrapolates below the threshold.
+
 ### Other API differences (no numerical change)
 
 * `rgev`, `rgpd` take `random_state` (seed or `numpy.random.Generator`).
@@ -31,5 +83,13 @@ fixed path. Bug ids refer to `PORT_PLAN.md` §3.
   observed at times `0, 1, …` (R requires a `times` attribute). The
   `picture` diagnostics move to the plotting module (phase 7).
 
+* `gpd` drops NaNs and raises `ValueError` with fewer than 2 exceedances.
+* If the numerical Hessian cannot be computed, or is singular, evip returns
+  NaN standard errors with a warning; R stops with an error.
+* Fit results are dataclasses (`GPDFit`, `GEVFit`) with the fields of evir's
+  lists (`par_ests`, `par_ses`, `varcov`, `nllh_final`, `converged`, …;
+  dots become underscores). `par_ests`/`par_ses` are pandas Series indexed by
+  parameter name.
+
 ## Planned
-B1 (Wald quantile CI cross term), B3–B8: see `PORT_PLAN.md` §3.
+B1 (Wald quantile CI cross term), B5–B7: see `PORT_PLAN.md` §3.
