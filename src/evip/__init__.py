@@ -12,6 +12,7 @@ from .eda import emplot, exindex, hill, meplot, qplot, records
 from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
 from ._profile import CIResult
 from .bmax import GEVFit, gev, gumbel, rlevel_gev
+from .potpp import POTFit, pot
 from .pot import GPDFit, gpd, gpd_q, gpd_sfall, quant, riskmeasures, shape
 from .utils import block_maxima, decluster, findthresh
 
@@ -22,5 +23,5 @@ __all__ = [
     "findthresh", "decluster", "block_maxima",
     "gpd", "GPDFit", "riskmeasures", "gev", "gumbel", "GEVFit",
     "emplot", "meplot", "qplot", "hill", "records", "exindex",
-    "shape", "quant", "gpd_q", "gpd_sfall", "rlevel_gev", "CIResult",
+    "shape", "quant", "gpd_q", "gpd_sfall", "rlevel_gev", "CIResult", "pot", "POTFit",
 ]

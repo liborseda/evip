@@ -9,7 +9,8 @@ datasets, the GEV/GPD distributions, `findthresh`, `decluster`, and the
 GPD / GEV / Gumbel fits with `riskmeasures`, and the exploratory tools
 (`emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex`), threshold sweeps
 (`shape`, `quant`) and confidence intervals for tail quantiles, expected
-shortfall and return levels (`gpd_q`, `gpd_sfall`, `rlevel_gev`).
+shortfall and return levels (`gpd_q`, `gpd_sfall`, `rlevel_gev`), and the
+point-process model `pot` with declustering.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).

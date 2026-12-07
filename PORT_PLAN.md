@@ -114,6 +114,7 @@ built inside the reference script, so parity is still checked.
 | B12 | `hill(option="quantile")` | Uses the count of *positive* observations as n: wrong tail probabilities for data with non-positive values. BMW losses, p = 0.999, k = 50: evir 0.0982 vs 0.0784 (empirical 0.0782) | **done:** full sample size |
 | B13 | `meplot` | `omit` is off by one (`omit=3` drops 2 points; `omit=0` adds an NA point) | **done** |
 | B14 | `quant` | Tail probability uses the requested k instead of the actual number of exceedances (ties) | **done** |
+| B15 | all observed-information SEs | R's Hessian step is absolute 1e-3: wrong SEs for small parameters (pot on BMW losses: se(ξ) 0.035 vs 0.089) | **done:** relative step |
 | B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
 
 ## 4. Phases
@@ -125,7 +126,7 @@ built inside the reference script, so parity is still checked.
 | **2** ✔ | `gpd` (ML + PWM, both information types), `riskmeasures`, `gev`, `gumbel`, R's Nelder–Mead port | `legacy=True` bit-exact vs R; default matches R at `reltol=1e-14` to ~1e-6 (51 tests pass) |
 | **3** ✔ | EDA: `emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex` | `legacy=True` matches R to ≤1e-12 (62 tests pass) |
 | **4** ✔ | `shape`, `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev`; R's BFGS port; exact profile intervals | `legacy=True` identical to R; fixed endpoints verified by brute force (75 tests pass) |
-| 5 | `pot` (point process) + declustering | danish/bmw fits match |
+| **5** ✔ | `pot` (point process) + declustering | `legacy=True` identical to R; works with `gpd_q`/`gpd_sfall`/`riskmeasures` (82 tests pass) |
 | 6 | `gpdbiv`, `interpret_gpdbiv` | bmw/siemens fit (the help-page example) matches |
 | 7 | matplotlib layer for everything above | visual check against R's PNGs for the demos |
 | 8 | (later) explanatory guides / notebooks reproducing the 4 evir demos and McNeil's danish analysis | |

@@ -206,7 +206,7 @@ getdata2 <- function(nm) switch(nm, nidd.annual = nidd.annual, bmw = bmw,
   "-bmw" = structure(-as.numeric(bmw), times = attributes(bmw)$times),
   danish = danish,
   "-spto87" = structure(-as.numeric(spto87), times = attributes(spto87)$times),
-  "-siemens" = -siemens)
+  "-siemens" = -siemens, NULL)
 gev_out <- list()
 for (cs in gev_cases) {
   x <- getdata2(cs$data)
@@ -322,6 +322,36 @@ for (cs in list(list("nidd.annual", NA, 20), list("nidd.annual", NA, 100),
 ph4$rlevel <- rl
 invisible(dev.off())
 save_fixture(ph4, "phase4")
+
+# ---- Phase 5: pot (point-process POT) -----------------------------------------
+pdf(NULL)
+potinfo <- function(f) c(fitinfo(f), list(
+  threshold = f$threshold, n = f$n, n_exceed = f$n.exceed, span = f$span,
+  p_less_thresh = f$p.less.thresh, intensity = f$intensity,
+  values = as.numeric(f$data),
+  days = if (inherits(attributes(f$data)$times, "POSIXt"))
+           as.numeric(attributes(f$data)$times) / 86400 else attributes(f$data)$times))
+pot_out <- list()
+for (cs in list(list("danish", 10, NA, NA), list("danish", NA, 150, NA),
+                list("danish", 10, NA, 20), list("-bmw", 0.025, NA, 5),
+                list("-bmw", NA, 200, NA), list("nidd.thresh", 75, NA, NA),
+                list("-siemens", 0.03, NA, 10))) {
+  x <- getdata2(cs[[1]]) %||% getdata(cs[[1]])
+  f <- qcat(pot(x, threshold = cs[[2]], nextremes = cs[[3]], run = cs[[4]],
+                picture = FALSE))
+  ft <- qcat(pot(x, threshold = cs[[2]], nextremes = cs[[3]], run = cs[[4]],
+                 picture = FALSE, control = tight))
+  lc <- list(lastfit = f, type = "tail", dist = "gpd", plotmin = f$threshold,
+             plotmax = max(as.numeric(f$data)) * 1.5, alog = "xy")
+  plot(1)
+  pot_out[[length(pot_out) + 1]] <- list(
+    data = cs[[1]], threshold_arg = cs[[2]], nextremes_arg = cs[[3]], run = cs[[4]],
+    default = potinfo(f), tight = potinfo(ft),
+    gpdq = gpd.q(lc, 0.999), sfall = gpd.sfall(lc, 0.999),
+    risk = as.numeric(riskmeasures(f, c(0.99, 0.999))[, c("quantile", "sfall")]))
+}
+invisible(dev.off())
+save_fixture(list(pot = pot_out), "pot")
 
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))
