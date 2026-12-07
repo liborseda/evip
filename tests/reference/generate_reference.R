@@ -276,5 +276,52 @@ eda$exindex <- ex_out
 invisible(dev.off())
 save_fixture(eda, "eda")
 
+# ---- Phase 4: shape, quant, gpd.q, gpd.sfall, rlevel.gev ---------------------
+pdf(NULL)
+ph4 <- list()
+ph4$shape <- lapply(list(list("danish", 30, 15, 500), list("-bmw", 20, 30, 800)),
+  function(cs) {
+    m <- shape(getdata(cs[[1]]), models = cs[[2]], start = cs[[3]], end = cs[[4]])
+    list(data = cs[[1]], models = cs[[2]], start = cs[[3]], end = cs[[4]],
+         threshold = m["threshold", ], shape = m["shape", ], se = m["se", ],
+         exceedances = m["exceedances", ]) })
+ph4$quant <- lapply(list(list("danish", 0.999, 30, 15, 500), list("-bmw", 0.995, 20, 40, 800)),
+  function(cs) {
+    m <- qcat(quant(getdata(cs[[1]]), p = cs[[2]], models = cs[[3]], start = cs[[4]],
+                    end = cs[[5]]))
+    list(data = cs[[1]], p = cs[[2]], models = cs[[3]], start = cs[[4]], end = cs[[5]],
+         threshold = m["threshold", ], qest = m["qest", ], exceedances = m["exceedances", ],
+         lower = m["lower", ], upper = m["upper", ]) })
+gq <- list()
+for (cs in list(list("danish", 10, NA, 0.999), list("danish", 10, NA, 0.99),
+                list("danish", NA, 200, 0.995), list("-bmw", NA, 150, 0.999),
+                list("nidd.thresh", 70, NA, 0.99))) {
+  f <- gpd(getdata(cs[[1]]), threshold = cs[[2]], nextremes = cs[[3]])
+  tp <- tailplot(f)
+  r <- list(data = cs[[1]], threshold_arg = cs[[2]], nextremes_arg = cs[[3]], p = cs[[4]],
+            par_ests = f$par.ests, plotmax = tp$plotmax,
+            q_lik = gpd.q(tp, cs[[4]]), q_wald = gpd.q(tp, cs[[4]], ci.type = "wald"),
+            sfall = gpd.sfall(tp, cs[[4]]),
+            q_lik99 = gpd.q(tp, cs[[4]], ci.p = 0.99, like.num = 80))
+  # the excess-distribution ("eplot") curve that plot.gpd's first panel returns
+  ep <- list(lastfit = f, type = "eplot", dist = "gpd", plotmin = f$threshold,
+             plotmax = max(f$data) * 1.5, alog = "x")
+  plot(1)
+  r$q_eplot <- gpd.q(ep, 0.99)
+  gq[[length(gq) + 1]] <- r
+}
+ph4$gpdq <- gq
+rl <- list()
+for (cs in list(list("nidd.annual", NA, 20), list("nidd.annual", NA, 100),
+                list("-bmw", "semester", 10), list("-siemens", 100, 50))) {
+  f <- gev(getdata2(cs[[1]]), block = cs[[2]])
+  rl[[length(rl) + 1]] <- list(data = cs[[1]], block = cs[[2]], k_blocks = cs[[3]],
+    par_ests = f$par.ests, nllh_final = f$nllh.final,
+    rlevel = rlevel.gev(f, k.blocks = cs[[3]]))
+}
+ph4$rlevel <- rl
+invisible(dev.off())
+save_fixture(ph4, "phase4")
+
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))

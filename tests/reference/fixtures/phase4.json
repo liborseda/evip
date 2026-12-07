@@ -1,0 +1,151 @@
+{
+  "shape": [
+    {
+      "data": "danish",
+      "models": ["0x1.ep+4"],
+      "start": ["0x1.ep+3"],
+      "end": ["0x1.f4p+8"],
+      "threshold": ["0x1.91283d3906aa5p+1", "0x1.9af079c282e4dp+1", "0x1.a5ab4a96ad2a3p+1", "0x1.b0a3d70a3d70ap+1", "0x1.bda00f32d1ee6p+1", "0x1.d50b9a4a8db2fp+1", "0x1.e0c297cdcae25p+1", "0x1.ed2433281a028p+1", "0x1.fd6618b6153dap+1", "0x1.05da486650345p+2", "0x1.0b1c4f24d5145p+2", "0x1.165a8dcf97356p+2", "0x1.1fa1813fd462bp+2", "0x1.28f8ea7fe93efp+2", "0x1.36ca4fabcd157p+2", "0x1.4525ef17a09fbp+2", "0x1.54ba43b0f3816p+2", "0x1.64162737008c4p+2", "0x1.71a3100d84a5fp+2", "0x1.88f8f552e90ecp+2", "0x1.a58576437183cp+2", "0x1.cf141ace688b9p+2", "0x1.ff1765896d42cp+2", "0x1.2666666666666p+3", "0x1.5666666666666p+3", "0x1.8c0a237c32b24p+3", "0x1.c961d7ca632f6p+3", "0x1.1bd410e5cefe7p+4", "0x1.4f84878c94f92p+4", "0x1.d097fc334b852p+4"],
+      "shape": ["0x1.53cc0ea057d58p-1", "0x1.529d49350b039p-1", "0x1.522d2e5273774p-1", "0x1.50ea75a627519p-1", "0x1.54827de315bebp-1", "0x1.76e43fab5c5bcp-1", "0x1.732b14c892626p-1", "0x1.6df2fbce96e2ap-1", "0x1.741aaa17af458p-1", "0x1.6f22684da4001p-1", "0x1.58b4387ebe3d7p-1", "0x1.6213b7fb80394p-1", "0x1.5901b4507afdep-1", "0x1.4981c99b71dcdp-1", "0x1.47cd8abfcc32p-1", "0x1.448cfd2679601p-1", "0x1.3b1c6313cf998p-1", "0x1.263716c917cbcp-1", "0x1.023765ca071a6p-1", "0x1.e453281cc9fcep-2", "0x1.bef6a41bcbc7cp-2", "0x1.bc1bf88b2d86p-2", "0x1.a88548b283941p-2", "0x1.bf6a1c36fab0ep-2", "0x1.ecd670a3fe1fep-2", "0x1.0b633f6beba6p-1", "0x1.164897e09b75cp-1", "0x1.6d086319d4a8ep-1", "0x1.38d1cddcfc568p-1", "0x1.26953f4927e4bp-1"],
+      "se": ["0x1.30bf89a9e63ccp-4", "0x1.35a265909ef8cp-4", "0x1.3b11bf1c108c2p-4", "0x1.4080a5d5e75dfp-4", "0x1.47c084c6fee41p-4", "0x1.5bde14c48d0fp-4", "0x1.61b5b0bf37556p-4", "0x1.675bb908b7898p-4", "0x1.71b3f260013f8p-4", "0x1.7878cd839aff9p-4", "0x1.782454a6afc6dp-4", "0x1.85c3de77a98aep-4", "0x1.8c7eec961a7c5p-4", "0x1.90e35a095269dp-4", "0x1.9cb59ee302e3ap-4", "0x1.a81d2e8b3d438p-4", "0x1.b26b7fe8f31dbp-4", "0x1.b7de0b25220fep-4", "0x1.b5e529a7d7ad9p-4", "0x1.bf37c84c5969bp-4", "0x1.ca0eb1677bbd2p-4", "0x1.e116baccce644p-4", "0x1.f84f665854aa4p-4", "0x1.126b936701e03p-3", "0x1.32728e497e1c5p-3", "0x1.5a64ffbe2fd8p-3", "0x1.881727bdeb455p-3", "0x1.fa5ae7eb90ae2p-3", "0x1.2848af7f6c857p-2", "0x1.a08485eda7e4cp-2"],
+      "exceedances": ["0x1.f4p+8", "0x1.e3p+8", "0x1.d2p+8", "0x1.c1p+8", "0x1.b1p+8", "0x1.ap+8", "0x1.8fp+8", "0x1.7ep+8", "0x1.6ep+8", "0x1.5dp+8", "0x1.4cp+8", "0x1.3cp+8", "0x1.2bp+8", "0x1.1ap+8", "0x1.09p+8", "0x1.f2p+7", "0x1.dp+7", "0x1.aep+7", "0x1.8cp+7", "0x1.6cp+7", "0x1.4ap+7", "0x1.28p+7", "0x1.08p+7", "0x1.ccp+6", "0x1.88p+6", "0x1.44p+6", "0x1.04p+6", "0x1.8p+5", "0x1.fp+4", "0x1.ep+3"]
+    },
+    {
+      "data": "-bmw",
+      "models": ["0x1.4p+4"],
+      "start": ["0x1.ep+4"],
+      "end": ["0x1.9p+9"],
+      "threshold": ["0x1.9daaca4d46c16p-7", "0x1.ab2dfd5bb420fp-7", "0x1.b8d72b8ab57e6p-7", "0x1.cb94b44e193f6p-7", "0x1.dfc8f811cd804p-7", "0x1.fa26538f2a9efp-7", "0x1.07c1bbc120ff9p-6", "0x1.14a0001511003p-6", "0x1.20d9d32565c0dp-6", "0x1.2d0c3a7d742fap-6", "0x1.37fb2ca7434ffp-6", "0x1.4738aaf2409fap-6", "0x1.56e4708e55c04p-6", "0x1.6c1a976d1c7fep-6", "0x1.8683c5c9df10ep-6", "0x1.ab336371f1a09p-6", "0x1.d9b8eccfff908p-6", "0x1.11cb18277d78p-5", "0x1.402039ac4e982p-5", "0x1.931d9a8e16bf9p-5"],
+      "shape": ["0x1.63274dfc59b45p-3", "0x1.57a17fce80de1p-3", "0x1.45ede2ba23cfcp-3", "0x1.55334f0760f3cp-3", "0x1.65a68b01b167ap-3", "0x1.a7028e8194fe6p-3", "0x1.b6be45dcab226p-3", "0x1.ec7fb094f9eb4p-3", "0x1.01f7e4dc4b6f8p-2", "0x1.06f43f7dfded6p-2", "0x1.cd3006ef9949dp-3", "0x1.c08315d71111ap-3", "0x1.7c59ead3b22c6p-3", "0x1.64757f3b58b92p-3", "0x1.4a4476a36a41p-3", "0x1.6577f033455fcp-3", "0x1.4d3a0c2851dbp-3", "0x1.f4e755721bc7fp-3", "0x1.04c094dc0a03cp-2", "0x1.3f1b21f7589f9p-4"],
+      "se": ["0x1.53db738e2c2ap-5", "0x1.5b3e283ce8c4p-5", "0x1.626083b456bdbp-5", "0x1.6f06d99e58c53p-5", "0x1.7d42e9edbe391p-5", "0x1.9486de09e38e2p-5", "0x1.a5d87a88a39bep-5", "0x1.bf5b5d4815232p-5", "0x1.d690e0d298748p-5", "0x1.eda34750dd553p-5", "0x1.f9a4e91329bf5p-5", "0x1.096051120b7d1p-4", "0x1.12845db23e346p-4", "0x1.230c88449ae5fp-4", "0x1.384824ead1b2bp-4", "0x1.5b3310a60a2aep-4", "0x1.83901ebd578cdp-4", "0x1.e3dcc9e21fda5p-4", "0x1.331d521c04ef3p-3", "0x1.930accfec793cp-3"],
+      "exceedances": ["0x1.9p+9", "0x1.7b8p+9", "0x1.67p+9", "0x1.53p+9", "0x1.3e8p+9", "0x1.2a8p+9", "0x1.16p+9", "0x1.02p+9", "0x1.dbp+8", "0x1.b3p+8", "0x1.8ap+8", "0x1.62p+8", "0x1.39p+8", "0x1.11p+8", "0x1.dp+7", "0x1.8p+7", "0x1.2ep+7", "0x1.bcp+6", "0x1.18p+6", "0x1.ep+4"]
+    }
+  ],
+  "quant": [
+    {
+      "data": "danish",
+      "p": ["0x1.ff7ced916872bp-1"],
+      "models": ["0x1.ep+4"],
+      "start": ["0x1.ep+3"],
+      "end": ["0x1.f4p+8"],
+      "threshold": ["0x1.91283d3906aa5p+1", "0x1.9af079c282e4dp+1", "0x1.a5ab4a96ad2a3p+1", "0x1.b0a3d70a3d70ap+1", "0x1.bda00f32d1ee6p+1", "0x1.d50b9a4a8db2fp+1", "0x1.e0c297cdcae25p+1", "0x1.ed2433281a028p+1", "0x1.fd6618b6153dap+1", "0x1.05da486650345p+2", "0x1.0b1c4f24d5145p+2", "0x1.165a8dcf97356p+2", "0x1.1fa1813fd462bp+2", "0x1.28f8ea7fe93efp+2", "0x1.36ca4fabcd157p+2", "0x1.4525ef17a09fbp+2", "0x1.54ba43b0f3816p+2", "0x1.64162737008c4p+2", "0x1.71a3100d84a5fp+2", "0x1.88f8f552e90ecp+2", "0x1.a58576437183cp+2", "0x1.cf141ace688b9p+2", "0x1.ff1765896d42cp+2", "0x1.2666666666666p+3", "0x1.5666666666666p+3", "0x1.8c0a237c32b24p+3", "0x1.c961d7ca632f6p+3", "0x1.1bd410e5cefe7p+4", "0x1.4f84878c94f92p+4", "0x1.d097fc334b852p+4"],
+      "qest": ["0x1.feb892003702cp+6", "0x1.fc04de195d9d7p+6", "0x1.fae0dabe28e1ap+6", "0x1.f8670efa76fd4p+6", "0x1.004ccf81d4b3cp+7", "0x1.2d30546b83423p+7", "0x1.27bcde5d799c1p+7", "0x1.20b3227c9335cp+7", "0x1.28d0e971d303ep+7", "0x1.225e487a84819p+7", "0x1.073f5ce5e85e6p+7", "0x1.11ef8893dac98p+7", "0x1.07d4aebef1e4fp+7", "0x1.f02093446df52p+6", "0x1.ece845e90a4e1p+6", "0x1.e6b77fc38e3bdp+6", "0x1.d69e2d9a8e65fp+6", "0x1.b6edc5d822c0dp+6", "0x1.8abb11b263fb4p+6", "0x1.7ae6578f43b35p+6", "0x1.6bd6e724a14c1p+6", "0x1.6a3092a104dcbp+6", "0x1.65c568f85de7dp+6", "0x1.6ad5532f864f6p+6", "0x1.74d6686db022cp+6", "0x1.7e8488270083ep+6", "0x1.81ef173feca6bp+6", "0x1.9c05a5c2471d8p+6", "0x1.96aad5c4c4b7cp+6", "0x1.abddb7a9b357cp+6"],
+      "exceedances": ["0x1.f4p+8", "0x1.e3p+8", "0x1.d2p+8", "0x1.c1p+8", "0x1.b1p+8", "0x1.ap+8", "0x1.8fp+8", "0x1.7ep+8", "0x1.6ep+8", "0x1.5dp+8", "0x1.4cp+8", "0x1.3cp+8", "0x1.2bp+8", "0x1.1ap+8", "0x1.09p+8", "0x1.f2p+7", "0x1.dp+7", "0x1.aep+7", "0x1.8cp+7", "0x1.6cp+7", "0x1.4ap+7", "0x1.28p+7", "0x1.08p+7", "0x1.ccp+6", "0x1.88p+6", "0x1.44p+6", "0x1.04p+6", "0x1.8p+5", "0x1.fp+4", "0x1.ep+3"],
+      "lower": ["0x1.973c048311636p+5", "0x1.90babc757659ap+5", "0x1.8a701f2292dc8p+5", "0x1.83dbdd9efcdcep+5", "0x1.7fcaaf786148p+5", "0x1.89d167b6f2ddcp+5", "0x1.7f2f098b026c4p+5", "0x1.74774ecb61a42p+5", "0x1.6d0074add8b4ep+5", "0x1.625cff05ecfaap+5", "0x1.55c814b2d69c4p+5", "0x1.4d65ab8edea0ap+5", "0x1.436c1a0023bdp+5", "0x1.3a6e9598dac7ap+5", "0x1.30a5649549c26p+5", "0x1.274d359baa336p+5", "0x1.1efaa400c3c28p+5", "0x1.1a72bd106708ap+5", "0x1.1b45861ab102cp+5", "0x1.17fd7741bf979p+5", "0x1.16374b9731cc6p+5", "0x1.0ebc8cec5d53cp+5", "0x1.0a50a61c105a8p+5", "0x1.f2b9437c2c994p+4", "0x1.bbaefb9878a3p+4", "0x1.7db06f3ceaee4p+4", "0x1.4ab8a5bb174dcp+4", "0x1.b948f705f703p+2", "0x1.60015b5894e9p+3", "0x1.79bc4440811c8p+3"],
+      "upper": ["0x1.98e990df72a9ep+7", "0x1.97d62efc0007p+7", "0x1.9844d2f5842a8p+7", "0x1.97701792b7c6p+7", "0x1.a0a6f32591158p+7", "0x1.f7ec4ee949ccfp+7", "0x1.efadfa58329d1p+7", "0x1.e44871464e028p+7", "0x1.f661b5b82fda8p+7", "0x1.ec2551338dc48p+7", "0x1.b90cb49f1b15bp+7", "0x1.d085a643fdeaep+7", "0x1.bece56fddadaap+7", "0x1.a184edde37434p+7", "0x1.a0beecc3b7dd8p+7", "0x1.9ce4325ca3afp+7", "0x1.8edf849a5d755p+7", "0x1.7051169408feap+7", "0x1.43e9b02bb7ba9p+7", "0x1.34e6f9bed3cd7p+7", "0x1.2649143ed4d9p+7", "0x1.26816f65ed87cp+7", "0x1.23313f7159d13p+7", "0x1.2c7e2ac000bc4p+7", "0x1.3d6088faa10e6p+7", "0x1.4ece7a3f63262p+7", "0x1.5898028889bdp+7", "0x1.8e3b5e0a17656p+7", "0x1.80aac00f3b693p+7", "0x1.9441f365ab46p+7"]
+    },
+    {
+      "data": "-bmw",
+      "p": ["0x1.fd70a3d70a3d7p-1"],
+      "models": ["0x1.4p+4"],
+      "start": ["0x1.4p+5"],
+      "end": ["0x1.9p+9"],
+      "threshold": ["0x1.9daaca4d46c16p-7", "0x1.aa2be3819d20ep-7", "0x1.b806a04aff41dp-7", "0x1.ca4d19f00ec1ap-7", "0x1.df193677d25fp-7", "0x1.f9586731a0a1cp-7", "0x1.06b5593f8c9p-6", "0x1.13ae6368f82fdp-6", "0x1.1ed4bf93154f6p-6", "0x1.2c34b5c6d09f7p-6", "0x1.352428c0cb5ffp-6", "0x1.44f33449e4efdp-6", "0x1.52d221ddbfb0ep-6", "0x1.672543d04fc0ap-6", "0x1.82166bc2cd7f5p-6", "0x1.a28406f5e4403p-6", "0x1.c881433fe40f8p-6", "0x1.06eea1c1c3204p-5", "0x1.2e33a3ddb4581p-5", "0x1.740b8b1c67706p-5"],
+      "qest": ["0x1.99c13f61370a8p-5", "0x1.99b8723483ecp-5", "0x1.999865fa0e62fp-5", "0x1.997283560db46p-5", "0x1.99736f1173b63p-5", "0x1.996c27c46d12dp-5", "0x1.9950378d86b1bp-5", "0x1.997344c8c8e4cp-5", "0x1.996fc1f7a8789p-5", "0x1.997b290c37938p-5", "0x1.99f9c4fe9370cp-5", "0x1.9a3fc56765758p-5", "0x1.9c58b3260690cp-5", "0x1.9d75409ff206ap-5", "0x1.9d68cd05bf5a6p-5", "0x1.9de6e17bf0507p-5", "0x1.a17edbc5e2244p-5", "0x1.9bc7c7e4befecp-5", "0x1.9c372e6f17c54p-5", "0x1.95ce422216c1ap-5"],
+      "exceedances": ["0x1.9p+9", "0x1.7cp+9", "0x1.68p+9", "0x1.54p+9", "0x1.4p+9", "0x1.2cp+9", "0x1.18p+9", "0x1.04p+9", "0x1.ep+8", "0x1.b8p+8", "0x1.9p+8", "0x1.68p+8", "0x1.4p+8", "0x1.18p+8", "0x1.ep+7", "0x1.9p+7", "0x1.4p+7", "0x1.ep+6", "0x1.4p+6", "0x1.4p+5"],
+      "lower": ["0x1.62c163f9cb362p-5", "0x1.62ed50c26a167p-5", "0x1.62f71503afd02p-5", "0x1.627c78660599fp-5", "0x1.61e2edbda168ep-5", "0x1.60658b67b7bb1p-5", "0x1.60094a8d46996p-5", "0x1.5ee0b69d49c0ap-5", "0x1.5ea42abad2cd5p-5", "0x1.5ddf4ec4c3d49p-5", "0x1.60123ddc1eb44p-5", "0x1.6056e5f2cbd56p-5", "0x1.6386118a72039p-5", "0x1.65379a0638485p-5", "0x1.65ee2a3ea951cp-5", "0x1.67c6f9f69c186p-5", "0x1.6d240a8b1672cp-5", "0x1.6cfc12fedcc3bp-5", "0x1.74a68ec2c0881p-5", "0x1.85ada36d7380cp-5"],
+      "upper": ["0x1.d0c11ac8a2deep-5", "0x1.d08393a69dc19p-5", "0x1.d039b6f06cf5cp-5", "0x1.d0688e4615cedp-5", "0x1.d103f06546038p-5", "0x1.d272c421226a9p-5", "0x1.d297248dc6cap-5", "0x1.d405d2f44808ep-5", "0x1.d43b59347e23dp-5", "0x1.d5170353ab527p-5", "0x1.d3e14c21082d4p-5", "0x1.d428a4dbff15ap-5", "0x1.d52b54c19b1dfp-5", "0x1.d5b2e739abc4fp-5", "0x1.d4e36fccd563p-5", "0x1.d406c90144888p-5", "0x1.d5d9ad00add5cp-5", "0x1.ca937ccaa139dp-5", "0x1.c3c7ce1b6f027p-5", "0x1.a5eee0d6ba028p-5"]
+    }
+  ],
+  "gpdq": [
+    {
+      "data": "danish",
+      "threshold_arg": ["0x1.4p+3"],
+      "nextremes_arg": [null],
+      "p": ["0x1.ff7ced916872bp-1"],
+      "par_ests": ["0x1.fcbac6a3b3319p-2", "0x1.be5f10765072ap+2"],
+      "plotmax": ["0x1.8ae023fb80903p+8"],
+      "q_lik": ["0x1.02a5ba1f93742p+6", "0x1.792881fff3996p+6", "0x1.79d5c4a0da9d3p+7"],
+      "q_wald": ["0x1.f36b755a93a16p+4", "0x1.792881fff3996p+6", "0x1.017502a2171e5p+5", "0x1.3abb1354a1253p+7"],
+      "sfall": ["0x1.8295c1c9c23fcp+6", "0x1.7ebd4bef3ea28p+7", "0x1.8ae023fb80902p+8"],
+      "q_lik99": ["0x1.d45806d6bdbd3p+5", "0x1.792881fff3996p+6", "0x1.0198d1b9ed477p+8"],
+      "q_eplot": ["0x1.4738df443675ap+6", "0x1.0c993f7fc18f8p+7", "0x1.46f5fcf0f06e7p+8"]
+    },
+    {
+      "data": "danish",
+      "threshold_arg": ["0x1.4p+3"],
+      "nextremes_arg": [null],
+      "p": ["0x1.fae147ae147aep-1"],
+      "par_ests": ["0x1.fcbac6a3b3319p-2", "0x1.be5f10765072ap+2"],
+      "plotmax": ["0x1.8ae023fb80903p+8"],
+      "q_lik": ["0x1.75ca84554a8d2p+4", "0x1.b48edcd0e9c09p+4", "0x1.094d58c4321adp+5"],
+      "q_wald": ["0x1.4753e19f534cfp+4", "0x1.b48edcd0e9c09p+4", "0x1.bdd8b6ebcb5ecp+1", "0x1.10e4ec01401a1p+5"],
+      "sfall": ["0x1.49b31ff0a4f96p+5", "0x1.d1aff3952c68ap+5", "0x1.35c79ed5eea26p+7"],
+      "q_lik99": ["0x1.64e3191f3a807p+4", "0x1.b48edcd0e9c09p+4", "0x1.1e87bb1ec98f7p+5"],
+      "q_eplot": ["0x1.4738df443675ap+6", "0x1.0c993f7fc18f8p+7", "0x1.46f5fcf0f06e7p+8"]
+    },
+    {
+      "data": "danish",
+      "threshold_arg": [null],
+      "nextremes_arg": ["0x1.9p+7"],
+      "p": ["0x1.fd70a3d70a3d7p-1"],
+      "par_ests": ["0x1.09b0f1f9615a8p-1", "0x1.4d4efe1ac61cap+2"],
+      "plotmax": ["0x1.8ae023fb80903p+8"],
+      "q_lik": ["0x1.06217de810a3fp+5", "0x1.4a5e53e33ce57p+5", "0x1.cc8098caf27afp+5"],
+      "q_wald": ["0x1.8b6c9502fd271p+4", "0x1.4a5e53e33ce57p+5", "0x1.0ebb78851e7f1p+3", "0x1.cf065d44fb376p+5"],
+      "sfall": ["0x1.c61776cd028a7p+5", "0x1.69c8cd517d54ep+6", "0x1.e494da4e9540dp+7"],
+      "q_lik99": ["0x1.f066b560e20b9p+4", "0x1.4a5e53e33ce57p+5", "0x1.08172d24a41b4p+6"],
+      "q_eplot": ["0x1.154f49907aa27p+6", "0x1.a4ed79abc0a9ap+6", "0x1.9be9b18eeeffap+7"]
+    },
+    {
+      "data": "-bmw",
+      "threshold_arg": [null],
+      "nextremes_arg": ["0x1.2cp+7"],
+      "p": ["0x1.ff7ced916872bp-1"],
+      "par_ests": ["0x1.4158ac4c17913p-3", "0x1.8b42e540bae7cp-7"],
+      "plotmax": ["0x1.aff8a5b77ab02p-3"],
+      "q_lik": ["0x1.1da81e559ce5bp-4", "0x1.436f6e48fa3edp-4", "0x1.8a6e040e11069p-4"],
+      "q_wald": ["0x1.e5837d98057d9p-5", "0x1.436f6e48fa3edp-4", "0x1.494e4e646df67p-7", "0x1.941d1dc5f1beep-4"],
+      "sfall": ["0x1.5c1c52e514b49p-4", "0x1.a42e1d1a78243p-4", "0x1.33bd5064ae76ap-3"],
+      "q_lik99": ["0x1.13fb3a19abd66p-4", "0x1.436f6e48fa3edp-4", "0x1.b019adb9ef66p-4"],
+      "q_eplot": ["0x1.739bd029881e5p-4", "0x1.c430c03e91dbp-4", "0x1.47f9c1c0c57dep-3"]
+    },
+    {
+      "data": "nidd.thresh",
+      "threshold_arg": ["0x1.18p+6"],
+      "nextremes_arg": [null],
+      "p": ["0x1.fae147ae147aep-1"],
+      "par_ests": ["0x1.4b1e8fad111acp-2", "0x1.5a0edfd4e17c4p+4"],
+      "plotmax": ["0x1.caap+8"],
+      "q_lik": ["0x1.b474e0144ed6cp+7", "0x1.214dd2ce0dep+8", "0x1.caa0000000001p+8"],
+      "q_wald": ["0x1.1abc49d523db6p+7", "0x1.214dd2ce0dep+8", "0x1.2dea8fc2a1d05p+6", "0x1.b53d80b189d25p+8"],
+      "sfall": ["0x1.1070ba5a783f5p+8", "0x1.aa124b0c9f5f4p+8", "0x1.caa0000000001p+8"],
+      "q_lik99": ["0x1.9ab051fda6665p+7", "0x1.214dd2ce0dep+8", "0x1.caa0000000001p+8"],
+      "q_eplot": ["0x1.bef7378260b35p+7", "0x1.2ba354b4487e5p+8", "0x1.caa0000000001p+8"]
+    }
+  ],
+  "rlevel": [
+    {
+      "data": "nidd.annual",
+      "block": [null],
+      "k_blocks": ["0x1.4p+4"],
+      "par_ests": ["0x1.48f0efa950883p-2", "0x1.21090783f8efbp+5", "0x1.9c7dedfb4b887p+6"],
+      "nllh_final": ["0x1.7637eb5823dap+7"],
+      "rlevel": ["0x1.a39a61715ddep+7", "0x1.1aabc5325f4ccp+8", "0x1.21d8232864ef3p+9"]
+    },
+    {
+      "data": "nidd.annual",
+      "block": [null],
+      "k_blocks": ["0x1.9p+6"],
+      "par_ests": ["0x1.48f0efa950883p-2", "0x1.21090783f8efbp+5", "0x1.9c7dedfb4b887p+6"],
+      "nllh_final": ["0x1.7637eb5823dap+7"],
+      "rlevel": ["0x1.1813cbb1e9362p+8", "0x1.e39aaf2050997p+8", "0x1.97f712c53afcfp+9"]
+    },
+    {
+      "data": "-bmw",
+      "block": "semester",
+      "k_blocks": ["0x1.4p+3"],
+      "par_ests": ["0x1.1841ade5ce55cp-2", "0x1.c0e1763536b84p-7", "0x1.117506a85cf1cp-5"],
+      "nllh_final": ["-0x1.ea52c79cd17ebp+6"],
+      "rlevel": ["0x1.ffa0645c6d7p-5", "0x1.3742fa4c6c372p-4", "0x1.ae72c048c0e08p-4"]
+    },
+    {
+      "data": "-siemens",
+      "block": ["0x1.9p+6"],
+      "k_blocks": ["0x1.9p+5"],
+      "par_ests": ["0x1.0eb67d615d2ap-2", "0x1.52ca309cdccd3p-7", "0x1.a48773791323ap-6"],
+      "nllh_final": ["-0x1.606b00f327146p+7"],
+      "rlevel": ["0x1.25dedb833b51bp-4", "0x1.8a56600ab93e8p-4", "0x1.571cf8df6497p-3"]
+    }
+  ]
+}

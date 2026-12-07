@@ -101,18 +101,19 @@ built inside the reference script, so parity is still checked.
 
 | # | Where | Issue | Proposal |
 |---|---|---|---|
-| B1 | `gpd.q` (Wald CI), `quant` | Delta-method cross term uses `betavar` where it should use `betahat`: `2*covar*betavar*g*g'` vs the correct `2*covar*betahat*g*g'`. **Every Wald quantile CI from `quant` and `gpd.q(ci.type="wald")` is wrong.** Verified in R on `danish`, u = 10, p = 0.999: evir's se 33.78 vs 25.52 from the direct delta method (gradient' V gradient), about 32% too wide. | fix; `legacy=True` flag reproduces R |
+| B1 | `gpd.q` (Wald CI), `quant` | Delta-method cross term uses `betavar` where it should use `betahat`: `2*covar*betavar*g*g'` vs the correct `2*covar*betahat*g*g'`. **Every Wald quantile CI from `quant` and `gpd.q(ci.type="wald")` is wrong.** Verified in R on `danish`, u = 10, p = 0.999: evir's se 33.78 vs 25.52 from the direct delta method (gradient' V gradient), about 32% too wide. | **done** (`legacy=True` reproduces R) |
 | B2 | `dgev pgev qgev dgpd pgpd qgpd`, all likelihoods | No ξ = 0 case (division by ξ); `dgpd`/`pgpd`/`pgev` don't respect the support | **done for distributions** (limits + support, `legacy=True`); likelihoods in phase 2 |
 | B3 | `gev` vs `gumbel` with numeric `block` | `gev` silently keeps a short last block, `gumbel` warns about it | **done:** warn in both |
 | B4 | `gev`, `exindex` with calendar `block` | Groups are keyed by `paste(year, month)` strings, so `tapply` orders them **lexicographically** ("73 10" < "73 2"; year 100 (=2000) < 99). `exindex` then drops the "first and last" block to estimate block length r, which are the wrong blocks. | group chronologically |
 | B5 | `hill` | Filters to positive data but sizes the index with `length(data)`; `end > #positive` gives NAs | **done:** clamp to positive count |
-| B6 | `gpd.q` / `gpd.sfall` profile CI | The search grid runs from the threshold to the *plot's* `plotmax`, so the CI depends on the plot extent, and is read off a 200-point spline grid (resolution-limited) | explicit `xmax`; optional exact root-finding (`ci_method="root"`) |
-| B7 | `rlevel.gev` | Profile over a fixed grid `v*c(0.5,…,4.5)`; the CI can be truncated or coarse | keep for parity + `ci_method="root"` |
+| B6 | `gpd.q` / `gpd.sfall` profile CI | The search grid runs from the threshold to the *plot's* `plotmax`, so the CI depends on the plot extent, and is read off a 200-point spline grid (resolution-limited) | **done:** exact endpoints by root-finding; legacy grid kept. danish ES(0.999): evir 96.6–394.9 (plot edge) vs 96.6–1001.5 |
+| B7 | `rlevel.gev` | Profile over a fixed grid `v*c(0.5,…,4.5)`; the CI can be truncated or coarse | **done:** exact endpoints. Nidd 100-block level: evir upper 815.9 vs 1925.3 (confirmed by brute force) |
 | B8 | `gev` likelihood | `sigma < 0` / `min(y) < 0` allow σ = 0 or y = 0 → `log(0)` | **done** |
 | B9 | `plot.potd` | `inherits(x, "date")` tests the fit object instead of `times` | moot in pandas |
 | B10 | `gpd` PWM | Warning message missing a space; SEs `NA` for ξ > 0.5 | **done** (message fixed, NaN kept) |
 | B12 | `hill(option="quantile")` | Uses the count of *positive* observations as n: wrong tail probabilities for data with non-positive values. BMW losses, p = 0.999, k = 50: evir 0.0982 vs 0.0784 (empirical 0.0782) | **done:** full sample size |
 | B13 | `meplot` | `omit` is off by one (`omit=3` drops 2 points; `omit=0` adds an NA point) | **done** |
+| B14 | `quant` | Tail probability uses the requested k instead of the actual number of exceedances (ties) | **done** |
 | B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
 
 ## 4. Phases
@@ -123,7 +124,7 @@ built inside the reference script, so parity is still checked.
 | **1** ✔ | `distributions`, `findthresh`, `decluster`, `_rcompat` (`ppoints`, `seq_length`, `optimhess`, fmm `spline`) | matches R on grids incl. edge cases (41 tests pass) |
 | **2** ✔ | `gpd` (ML + PWM, both information types), `riskmeasures`, `gev`, `gumbel`, R's Nelder–Mead port | `legacy=True` bit-exact vs R; default matches R at `reltol=1e-14` to ~1e-6 (51 tests pass) |
 | **3** ✔ | EDA: `emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex` | `legacy=True` matches R to ≤1e-12 (62 tests pass) |
-| 4 | `shape`, `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev` | point estimates match; CIs match on R's grid method |
+| **4** ✔ | `shape`, `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev`; R's BFGS port; exact profile intervals | `legacy=True` identical to R; fixed endpoints verified by brute force (75 tests pass) |
 | 5 | `pot` (point process) + declustering | danish/bmw fits match |
 | 6 | `gpdbiv`, `interpret_gpdbiv` | bmw/siemens fit (the help-page example) matches |
 | 7 | matplotlib layer for everything above | visual check against R's PNGs for the demos |
