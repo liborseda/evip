@@ -54,6 +54,12 @@ class GEVFit:
                      f"convergence code {self.converged}")
         return "\n".join(lines)
 
+    def plot(self, which: str = "residuals", **kwargs):
+        """Draw a diagnostic plot ("residuals" or "qq"); needs matplotlib.
+        See :func:`evip.plot.plot_gev`."""
+        from .plot import plot_gev
+        return plot_gev(self, which, **kwargs)
+
     __str__ = summary
 
 
@@ -274,4 +280,6 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
     var = float(grad @ fit.varcov @ grad) if np.all(np.isfinite(fit.varcov)) else math.nan
     scale = math.sqrt(var) if var > 0 else max(abs(v), sigma) * 0.1
     lower, upper = root_interval(prof, v, lmax, conf, scale)
+    for c in _RL_GRID:  # evir's grid, for drawing CIResult.profile
+        prof(v * c)
     return CIResult(v, lower, upper, conf, "likelihood", max_loglik=lmax, profile=prof.frame())

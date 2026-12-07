@@ -70,6 +70,12 @@ class POTFit:
                      f"{self.nllh_final:.6f}; convergence code {self.converged}")
         return "\n".join(lines)
 
+    def plot(self, which: str = "points", **kwargs):
+        """Draw a diagnostic plot (see :func:`evip.plot.plot_pot`); needs matplotlib.
+        See :func:`evip.plot.plot_pot`."""
+        from .plot import plot_pot
+        return plot_pot(self, which, **kwargs)
+
     __str__ = summary
 
 

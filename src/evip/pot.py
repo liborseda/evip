@@ -53,6 +53,12 @@ class GPDFit:
                          f"convergence code {self.converged}")
         return "\n".join(lines)
 
+    def plot(self, which: str = "tail", **kwargs):
+        """Draw a diagnostic plot ("excess", "tail", "residuals" or "qq"); needs matplotlib.
+        See :func:`evip.plot.plot_gpd`."""
+        from .plot import plot_gpd
+        return plot_gpd(self, which, **kwargs)
+
     __str__ = summary
 
 
@@ -375,6 +381,17 @@ def _legacy_profile_grid(pll, fit, a, est, xmax, conf, like_num):
     return lower, upper, overallmax, prof
 
 
+def _display_grid(prof, fit, u, xmax, extend, like_num):
+    """Evaluate the profile on evir's grid (``like_num`` points, log-spaced
+    from the threshold to ``xmax``) so that ``CIResult.profile`` can be drawn;
+    the interval itself does not depend on it."""
+    if xmax is None:
+        xmax = float(np.max(np.asarray(fit.data, float))) * extend
+    if like_num and xmax > u > 0:
+        for z in np.exp(seq_length(math.log(u), math.log(xmax), like_num))[1:]:
+            prof(float(z))
+
+
 def _check_fit(fit):
     for attr in ("threshold", "par_ests", "p_less_thresh", "data"):
         if not hasattr(fit, attr):
@@ -454,6 +471,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     se = float(_quantile_se(a, xi, beta, fit.varcov)) if np.all(np.isfinite(fit.varcov)) else math.nan
     scale = se if math.isfinite(se) and se > 0 else max(abs(est - u), 1e-8) * 0.1
     lower, upper = root_interval(prof, est, lmax, ci_p, scale, lower_limit=u)
+    _display_grid(prof, fit, u, xmax, extend, like_num)
     return CIResult(est, lower, upper, ci_p, "likelihood", max_loglik=lmax,
                     profile=prof.frame())
 
@@ -502,5 +520,6 @@ def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bo
     se = float(_quantile_se(a, xi, beta, fit.varcov)) if np.all(np.isfinite(fit.varcov)) else math.nan
     scale = se if math.isfinite(se) and se > 0 else max(abs(est - u), 1e-8) * 0.1
     lower, upper = root_interval(prof, est, lmax, ci_p, scale, lower_limit=u)
+    _display_grid(prof, fit, u, xmax, extend, like_num)
     return CIResult(est, lower, upper, ci_p, "likelihood", max_loglik=lmax,
                     profile=prof.frame())
