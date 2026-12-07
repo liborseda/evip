@@ -172,6 +172,44 @@ interval is far too short. The grid is also meaningless for `v ≤ 0`. evip
 solves for the endpoints exactly and allows any `conf` (evir: fixed at 95%).
 `legacy=True` reproduces evir.
 
+If the estimate lies beyond the grid, evir's interval is nonsense: for
+`pot(nidd.thresh, threshold = 75)` evir's `gpd.q` at 0.999 gives
+(403.2, 924.7, 458.6), with the lower limit above the estimate. If no grid
+point clears the cut-off, evir returns `(Inf, -Inf)`; legacy mode does the
+same.
+
+### B15: standard errors with small parameters
+R's `optimHess` (used by evir for all observed-information standard errors)
+differentiates with an absolute step of 1e-3. For parameters of that size or
+smaller (the scale and location of daily returns, for example) the finite
+differences are meaningless or step into infeasible values. Point-process fits on
+returns are hit hardest:
+
+| fit | evir se(ξ) | evip se(ξ) |
+|---|---|---|
+| `pot(-bmw, 0.025, run = 5)` | 0.035 | 0.089 |
+| `pot(-siemens, 0.03, run = 10)` | 0.034 | 0.210 |
+
+evip's default uses a step relative to each parameter (1e-4 |θ|). A check:
+the point-process likelihood factorises, so `pot`'s se(ξ) must equal `gpd`'s
+on the same exceedances; evip's does, evir's is less than half of it. Fits
+with parameters well above 1e-3 (`danish`, `nidd`) change only in the 4th
+digit. `legacy=True` keeps R's step.
+
+### `pot`
+* Fitted with the accurate optimiser (B11); ξ = 0 uses the limiting
+  likelihood; points with `1 + xi (u - mu)/sigma <= 0` are infeasible (evir
+  evaluates NaN there).
+* Data: a Series with a `DatetimeIndex` (time unit: days), a numeric index
+  (its own units), or anything else (times `1..n`, as evir). evir would read a
+  numeric `times` attribute as seconds since 1970.
+* As in evir, `p_less_thresh` counts all exceedances (before declustering) and
+  the span is `last - first` time.
+* `POTFit.gaps()` and `POTFit.residuals()` give the data of evir's
+  `plot.potd` diagnostics; the plots come in phase 7.
+* evir prints a hint to rescale data when the threshold is above 10; evip
+  does not need it.
+
 ### Interval results
 `gpd_q`, `gpd_sfall` and `rlevel_gev` return a `CIResult` (`estimate`,
 `lower`, `upper`, `conf`, `method`, `se` for Wald, `max_loglik`, and the
@@ -199,4 +237,4 @@ after plotting).
   parameter name.
 
 ## Planned
-Phase 5+: `pot`, `gpdbiv`, plotting. See `PORT_PLAN.md`.
+Phase 6+: `gpdbiv`, plotting. See `PORT_PLAN.md`.

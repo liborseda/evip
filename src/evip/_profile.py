@@ -67,8 +67,8 @@ def grid_interval(xs, lps, lmax: float, conf: float, keep_conf: float):
     ok = ~np.isnan(xs) & ~np.isnan(lps)
     sx, sy = spline(xs[ok], lps[ok], n=200)
     inside = sx[sy > lmax - stats.chi2.ppf(conf, 1) / 2]
-    if inside.size == 0:
-        return math.nan, math.nan, sx, sy
+    if inside.size == 0:  # R: min()/max() of nothing give Inf/-Inf (with a warning)
+        return math.inf, -math.inf, sx, sy
     return float(inside.min()), float(inside.max()), sx, sy
 
 

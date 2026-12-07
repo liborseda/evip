@@ -40,8 +40,20 @@ def _gpd_cases(fixture):
     return [pytest.param(c, id=c["name"]) for c in fixture("fits")["gpd"]]
 
 
+def _r_step_ok(fit):
+    # R's absolute Hessian step (1e-3) is only accurate for parameters well
+    # above it; elsewhere evip's default SEs deliberately differ (B15).
+    return bool(np.all(np.abs(fit.par_ests.to_numpy()) > 0.3))
+
+
 def _check_fit(fit, ref, *, par_rtol, se_rtol, nll_atol):
     np.testing.assert_allclose(fit.par_ests.to_numpy(), num(ref["par_ests"]), rtol=par_rtol)
+    if not fit.legacy and not _r_step_ok(fit):
+        se_rtol = None
+    if se_rtol is None:
+        if ref.get("nllh_final") is not None and not np.isnan(scalar(ref["nllh_final"])):
+            assert fit.nllh_final == pytest.approx(scalar(ref["nllh_final"]), abs=nll_atol)
+        return
     np.testing.assert_allclose(fit.par_ses.to_numpy(), num(ref["par_ses"]), rtol=se_rtol)
     # Off-diagonal covariances can be near zero, so compare the correlation
     # matrix with an absolute tolerance (the diagonal is covered by par_ses).
@@ -71,7 +83,7 @@ def test_gpd(fixture):
 
         ref = case["ml_observed_tight"]
         fit = gpd(x, **kw)
-        _check_fit(fit, ref, par_rtol=1e-5, se_rtol=1e-5, nll_atol=1e-9)
+        _check_fit(fit, ref, par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-9)
         # default is at least as good an optimum as R's default run
         assert fit.nllh_final <= scalar(case["ml_observed"]["nllh_final"]) + 1e-9
 
@@ -102,7 +114,7 @@ def test_gev_and_gumbel(fixture):
 
         fit = gev(x, block=block)
         np.testing.assert_array_equal(np.sort(fit.data), np.sort(num(ref["maxima"])))
-        _check_fit(fit, case["tight"], par_rtol=1e-5, se_rtol=1e-5, nll_atol=1e-8)
+        _check_fit(fit, case["tight"], par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-8)
         assert fit.nllh_final <= scalar(ref["nllh_final"]) + 1e-9
 
         if "gumbel" in case:
@@ -110,7 +122,7 @@ def test_gev_and_gumbel(fixture):
             np.testing.assert_array_equal(g.data, num(case["gumbel"]["maxima"]))
             _check_fit(g, case["gumbel"], par_rtol=1e-12, se_rtol=1e-6, nll_atol=1e-9)
             _check_fit(gumbel(x, block=block), case["gumbel_tight"],
-                       par_rtol=1e-5, se_rtol=1e-5, nll_atol=1e-8)
+                       par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-8)
 
 
 def test_calendar_blocks_chronological():
@@ -186,3 +198,15 @@ def test_summary_text():
     s = str(gpd(load_dataset("danish"), threshold=10))
     assert "GPD fit" in s and "xi" in s and "beta" in s
     assert "block maxima" in str(gev(load_dataset("bmw"), block="year"))
+
+
+def test_b15_hessian_step_small_parameters():
+    """The point-process likelihood factorises, so se(xi) from pot equals
+    se(xi) from gpd on the same exceedances. With R's absolute Hessian step
+    (legacy) pot's se(xi) on BMW losses is far too small."""
+    from evip.potpp import pot
+    x = -load_dataset("bmw")
+    g, p = gpd(x, threshold=0.025), pot(x, threshold=0.025)
+    assert p.par_ses["xi"] == pytest.approx(g.par_ses["xi"], rel=1e-3)
+    leg = pot(x, threshold=0.025, legacy=True)
+    assert leg.par_ses["xi"] < 0.5 * g.par_ses["xi"]

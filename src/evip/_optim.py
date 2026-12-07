@@ -184,8 +184,13 @@ def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
         warnings.warn("optimization may not have succeeded", RuntimeWarning, stacklevel=3)
     hess = None
     if hessian:
+        # R's optimHess uses an absolute step of 1e-3, which is far too large
+        # for small parameters (e.g. scales of daily returns, ~1e-3) and gives
+        # badly wrong standard errors (B15). Default: a step relative to each
+        # parameter.
+        ndeps = 1e-3 if legacy else 1e-4 * np.maximum(np.abs(res.par), 1e-6)
         try:
-            hess = optimhess(fn, res.par)
+            hess = optimhess(fn, res.par, ndeps=ndeps)
         except FloatingPointError as e:
             warnings.warn(f"Hessian could not be computed: {e}", RuntimeWarning, stacklevel=3)
     return res, hess
