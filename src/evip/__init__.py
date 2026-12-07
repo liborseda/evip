@@ -1,0 +1,19 @@
+"""evip: a Python port of the R package evir (Extreme Values in R).
+
+evir is itself an R port, by Alec Stephenson, of Alexander McNeil's S-PLUS
+library EVIS, and has been maintained by Bernhard Pfaff.
+
+evip fixes known evir bugs by default; functions whose results differ from
+evir accept ``legacy=True`` to reproduce evir. See ``docs/differences.md``.
+"""
+
+from .datasets import dataset_info, list_datasets, load_dataset
+from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
+from .utils import decluster, findthresh
+
+__version__ = "0.0.1"
+__all__ = [
+    "load_dataset", "list_datasets", "dataset_info",
+    "dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd",
+    "findthresh", "decluster",
+]
