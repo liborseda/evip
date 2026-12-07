@@ -215,3 +215,112 @@ def spline(x, y, n: int | None = None, xmin: float | None = None,
         return xout, np.full(xout.size, ys[0])
     b, c, d = fmm_spline_coef(xs, ys)
     return xout, fmm_spline_eval(xout, xs, ys, b, c, d)
+
+
+# ------------------------------------------------------------------ lowess, acf
+def _lowest(x, y, n, xs, nleft, nright, w, userw, rw):
+    # R's lowest() (src/library/stats/src/lowess.c); 0-based indices
+    rng = x[n - 1] - x[0]
+    h = max(xs - x[nleft], x[nright] - xs)
+    h9, h1 = 0.999 * h, 0.001 * h
+    idx = np.arange(nleft, n)
+    r = np.abs(x[idx] - xs)
+    stop = np.flatnonzero((r > h9) & (x[idx] > xs))
+    end = idx[stop[0]] if stop.size else n  # exclusive; picks up ties on the right
+    j = np.arange(nleft, end)
+    r = r[: end - nleft]
+    wj = np.where(r <= h1, 1.0, (1.0 - (r / h) ** 3) ** 3) if h > 0 else np.ones(r.size)
+    wj = np.where(r <= h9, wj, 0.0)
+    if userw:
+        wj = wj * rw[j]
+    a = float(np.sum(wj))
+    if a <= 0:
+        return None
+    wj = wj / a
+    if h > 0:
+        a = float(np.sum(wj * x[j]))
+        b = xs - a
+        c = float(np.sum(wj * (x[j] - a) * (x[j] - a)))
+        if math.sqrt(c) > 0.001 * rng:
+            b /= c
+            wj = wj * (b * (x[j] - a) + 1.0)
+    return float(np.sum(wj * y[j]))
+
+
+def lowess(x, y=None, f: float = 2 / 3, iter: int = 3, delta: float | None = None):
+    """R's ``lowess`` (Cleveland's robust locally weighted regression, the
+    ``clowess`` algorithm). Returns ``(x_sorted, fitted)``. Sums are pairwise
+    rather than sequential, so results agree with R to ~1e-12, not bit for bit."""
+    if y is None:
+        y = np.asarray(x, dtype=float)
+        x = np.arange(1, y.size + 1, dtype=float)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    o = np.argsort(x, kind="stable")
+    x, y = x[o], y[o]
+    n = x.size
+    if delta is None:
+        delta = 0.01 * (x[-1] - x[0])
+    ys = np.empty(n)
+    if n < 2:
+        return x, y.copy()
+    ns = max(2, min(n, int(f * n + 1e-7)))
+    rw = np.ones(n)
+    it = 1
+    while it <= iter + 1:
+        nleft, nright, last, i = 0, ns - 1, -1, 0
+        while True:
+            if nright < n - 1:
+                d1 = x[i] - x[nleft]
+                d2 = x[nright + 1] - x[i]
+                if d1 > d2:
+                    nleft += 1
+                    nright += 1
+                    continue
+            v = _lowest(x, y, n, x[i], nleft, nright, None, it > 1, rw)
+            ys[i] = y[i] if v is None else v
+            if last < i - 1:
+                denom = x[i] - x[last]
+                for j in range(last + 1, i):
+                    alpha = (x[j] - x[last]) / denom
+                    ys[j] = alpha * ys[i] + (1.0 - alpha) * ys[last]
+            last = i
+            cut = x[last] + delta
+            i = last + 1
+            while i < n:
+                if x[i] > cut:
+                    break
+                if x[i] == x[last]:
+                    ys[i] = ys[last]
+                    last = i
+                i += 1
+            i = max(last + 1, i - 1)
+            if last >= n - 1:
+                break
+        res = y - ys
+        sc = float(np.sum(np.abs(res))) / n
+        if it > iter:
+            break
+        ar = np.sort(np.abs(res))
+        m1 = n // 2
+        cmad = 3.0 * (ar[m1] + ar[n - m1 - 1]) if n % 2 == 0 else 6.0 * ar[m1]
+        if cmad < 1e-7 * sc:
+            break
+        c9, c1 = 0.999 * cmad, 0.001 * cmad
+        r = np.abs(res)
+        rw = np.where(r <= c1, 1.0, np.where(r <= c9, (1.0 - (r / cmad) ** 2) ** 2, 0.0))
+        it += 1
+    return x, ys
+
+
+def acf(x, lag_max: int | None = None) -> np.ndarray:
+    """R's ``acf(x, type = "correlation")``: autocorrelations at lags
+    ``0..lag_max`` (default ``10 log10(n)``, at most ``n − 1``)."""
+    x = np.asarray(x, dtype=float)
+    n = x.size
+    if lag_max is None:
+        lag_max = int(math.floor(10 * math.log10(n)))
+    lag_max = int(min(lag_max, n - 1))
+    d = x - x.mean()
+    c = np.array([np.dot(d[: n - k], d[k:]) / n for k in range(lag_max + 1)])
+    return c / c[0]

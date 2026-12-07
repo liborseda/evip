@@ -130,7 +130,7 @@ built inside the reference script, so parity is still checked.
 | **4** ✔ | `shape`, `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev`; R's BFGS port; exact profile intervals | `legacy=True` identical to R; fixed endpoints verified by brute force (75 tests pass) |
 | **5** ✔ | `pot` (point process) + declustering | `legacy=True` identical to R; works with `gpd_q`/`gpd_sfall`/`riskmeasures` (82 tests pass) |
 | **6** ✔ | `gpdbiv`, `interpret_gpdbiv` | `legacy=True` matches R (likelihood bit-exact, fits ≤1e-10); default reaches R's tightly converged optimum (93 tests pass) |
-| 7 | matplotlib layer for everything above | visual check against R's PNGs for the demos |
+| **7** ✔ | matplotlib layer (`plot.py`, `.plot()` on fits); R's `lowess` and `acf` ports | lowess/acf match R; plots draw exactly the computed numbers; visual check of every plot (105 tests pass) |
 | 8 | (later) explanatory guides / notebooks reproducing the 4 evir demos and McNeil's danish analysis | |
 
 Phases 1–3 are mostly mechanical. Most of the risk is in phase 4 (profile

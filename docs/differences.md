@@ -243,6 +243,25 @@ joint distribution `F ≈ 1 − V(z1, z2)`, censoring at the thresholds.
   selects evir's formulas. `GPDBivFit.margins` holds the two marginal
   `GPDFit`s.
 
+### Plots
+* Computing and drawing are separate. Every evir function that draws as a
+  side effect (`meplot`, `hill`, `shape`, `quant`, `exindex`, `records`,
+  `emplot`, `qplot`, `decluster(picture = TRUE)`) has a `plot_*`
+  counterpart in `evip.plot` that takes the same arguments plus `ax`.
+* The interactive menus of `plot.gpd`, `plot.gev`, `plot.potd` and
+  `plot.gpdbiv` become a `which` argument (also on the fits' `.plot()`).
+* `gpd.q` / `gpd.sfall` draw onto the last tail plot in evir; in evip
+  `plot_gpd_q` / `plot_gpd_sfall` draw the tail plot and the overlay
+  together and return `(ax, CIResult)`. The tail plot's evir `lastcurve`
+  information is in `ax.evip_curve`.
+* The profile curves drawn are evaluated on evir's grid (`like_num` points
+  from the threshold to the plot edge; for `rlevel_gev`, evir's 21 multiples
+  of the estimate). With the default exact intervals, these points are only
+  for drawing and do not affect the interval.
+* At ξ = 0 the tail plot's GEV-type location uses the limit
+  `u + scale·log(1 − p)` (evir divides by ξ).
+* `plot_rlevel_gev(which="data")` replaces evir's `rlevel.gev(add = TRUE)`.
+
 ### Interval results
 `gpd_q`, `gpd_sfall` and `rlevel_gev` return a `CIResult` (`estimate`,
 `lower`, `upper`, `conf`, `method`, `se` for Wald, `max_loglik`, and the
@@ -270,4 +289,4 @@ after plotting).
   parameter name.
 
 ## Planned
-Phase 7: plotting; phase 8: guides. See `PORT_PLAN.md`.
+Phase 8: guides. See `PORT_PLAN.md`.

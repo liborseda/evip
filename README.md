@@ -45,6 +45,22 @@ bv = gpdbiv(-load_dataset("bmw"), -load_dataset("siemens"), ne1=100, ne2=100)
 interpret_gpdbiv(bv, 0.05, 0.05)            # joint and conditional crash probabilities
 ```
 
+Plots (need `pip install "evip[plot]"`, i.e. matplotlib):
+
+```python
+from evip import plot as P, pot
+P.plot_meplot(danish)                        # mean excess plot
+P.plot_hill(danish, option="xi")             # Hill plot with thresholds on the top axis
+P.plot_shape(danish)                         # xi against the number of exceedances
+fit.plot("tail")                             # tail plot of a GPD fit (also "excess", "residuals", "qq")
+ax, ci = P.plot_gpd_q(fit, 0.999)            # tail plot + VaR with its profile likelihood
+P.plot_gpd_sfall(fit, 0.999)                 # ... expected shortfall
+pot(-load_dataset("bmw"), 0.025, run=5).plot("gaps_qq")  # point-process diagnostics
+bv.plot("survival")                          # contours of P(X > x, Y > y)
+```
+
+![All evip plots](docs/images/gallery.png)
+
 | dataset | n | dates | content |
 |---|---|---|---|
 | `bmw` | 6146 | 1973-01-02 – 1996-07-23 | BMW daily log returns |

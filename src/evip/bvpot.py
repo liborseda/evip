@@ -85,6 +85,12 @@ class GPDBivFit:
                      f"convergence code {self.converged}")
         return "\n".join(lines)
 
+    def plot(self, which: str = "survival", **kwargs):
+        """Draw a diagnostic plot ("data", "joint", "survival", "tail1" or "tail2"); needs matplotlib.
+        See :func:`evip.plot.plot_gpdbiv`."""
+        from .plot import plot_gpdbiv
+        return plot_gpdbiv(self, which, **kwargs)
+
     __str__ = summary
 
 

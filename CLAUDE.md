@@ -5,9 +5,9 @@ Python port of R package **evir 1.7-4** (McNeil's EVIS). Repo: `liborseda/evip`
 (public) when needed; read `R/*.R` there for the function being ported.
 
 ## Status
-Phases 0–6 done (see `PORT_PLAN.md` §4). **Next: phase 7** = matplotlib
-plots for everything (`src/evip/plot.py`; evir's `plot.*`, `tailplot`,
-decluster/pot/gpdbiv pictures, no interactive menus). Then phase 8 (guides).
+Phases 0–7 done (see `PORT_PLAN.md` §4). **Next: phase 8** = explanatory
+guides/notebooks (evir's 4 demos, McNeil's danish analysis), written for the
+user; the port itself is complete.
 
 ## Policy (decided by the user)
 - Fix evir bugs **by default**; `legacy=True` reproduces evir exactly.
@@ -17,7 +17,7 @@ decluster/pot/gpdbiv pictures, no interactive menus). Then phase 8 (guides).
 
 ## How the code is organised
 - `_rcompat.py`: exact R helpers (`ppoints`, `seq_length`, `r_mean`, `r_var`,
-  `optimhess`, fmm `spline`).
+  `optimhess`, fmm `spline`, `lowess`, `acf`).
 - `_optim.py`: literal ports of R's Nelder–Mead `nmmin` and BFGS `vmmin`;
   `minimize_nll(fn, start, legacy=, control=)` = evir's `optim(..., hessian=TRUE)`.
   Legacy: R defaults + absolute Hessian step 1e-3; default: reltol 1e-13 with
@@ -29,7 +29,9 @@ decluster/pot/gpdbiv pictures, no interactive menus). Then phase 8 (guides).
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
   `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
-  block_maxima), `eda`, `bmax`, `pot`, `potpp`, `bvpot`, `datasets`.
+  block_maxima), `eda`, `bmax`, `pot`, `potpp`, `bvpot`, `datasets`; `plot`
+  (matplotlib, imported lazily; `which=` replaces evir's menus).
+- `evip.pot` must stay the *function*: `__init__` imports `potpp` last.
 
 ## Testing
 - `tests/reference/generate_reference.R` → bit-exact JSON fixtures (hex

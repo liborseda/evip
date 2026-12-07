@@ -379,5 +379,24 @@ for (cs in list(list(100, 100, NA, NA, FALSE), list(100, 100, NA, NA, TRUE),
 }
 save_fixture(list(gpdbiv = bv_out), "bvpot")
 
+# ---- Phase 7: plotting helpers (lowess, acf) ---------------------------------
+gd <- gpd(danish, 10); res_d <- log(1 + gd$par.ests[1] * (gd$data - 10) / gd$par.ests[2]) / gd$par.ests[1]
+pb <- qcat(pot(-bmw, 0.025, run = 5, picture = FALSE))
+gaps_b <- as.numeric(diff(as.POSIXct(attributes(pb$data)$times)), units = "days") * pb$intensity
+tx <- round(nidd.thresh / 5); ty <- as.numeric(seq_along(nidd.thresh)) %% 7
+lw <- list(
+  list(x = seq_along(res_d), y = as.numeric(res_d), f = 2/3, iter = 3),
+  list(x = seq_along(gaps_b), y = gaps_b, f = 2/3, iter = 3),
+  list(x = as.numeric(tx), y = ty, f = 0.3, iter = 0),
+  list(x = as.numeric(tx), y = ty, f = 2/3, iter = 3))
+for (i in seq_along(lw)) {
+  l <- lowess(lw[[i]]$x, lw[[i]]$y, f = lw[[i]]$f, iter = lw[[i]]$iter)
+  lw[[i]]$fit_x <- l$x; lw[[i]]$fit_y <- l$y
+}
+save_fixture(list(lowess = lw,
+                  acf = list(x = gaps_b, acf = as.numeric(acf(gaps_b, lag.max = 20, plot = FALSE)$acf),
+                             acf_default = as.numeric(acf(res_d, plot = FALSE)$acf))),
+             "plothelpers")
+
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))
