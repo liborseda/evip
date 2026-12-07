@@ -39,8 +39,8 @@ Phases are in §4.
 | `gpd.sfall` (pot.R) | `pot.gpd_sfall` | compute + plot | 4 | expected shortfall + profile CI |
 | `rlevel.gev` (bmax.R) | `bmax.rlevel_gev` | compute + plot | 4 | return level + profile CI |
 | `pot` (potpp.R) | `potpp.pot` → `POTFit` | compute | 5 | point-process POT (ξ, σ, μ, β) |
-| `gpdbiv` (bvpot.R) | `bvpot.gpdbiv` → `BivGPDFit` | compute | 6 | logistic dependence, censored likelihood |
-| `interpret.gpdbiv` (bvpot.R) | `bvpot.interpret_gpdbiv` | compute | 6 | returns dict instead of `cat` |
+| `gpdbiv` (bvpot.R) | `bvpot.gpdbiv` → `GPDBivFit` | compute | 6 | logistic dependence, censored likelihood |
+| `interpret.gpdbiv` (bvpot.R) | `bvpot.interpret_gpdbiv` | compute | 6 | returns a named Series instead of `cat` |
 | `plot.gpd`, `tailplot` (pot.R) | `plot.plot_gpd`, `plot.tailplot` | plot | 7 | returns curve info needed by `gpd_q` |
 | `plot.gev` (bmax.R) | `plot.plot_gev` | plot | 7 | residual scatter/QQ |
 | `plot.potd` (potpp.R) | `plot.plot_pot` | plot | 7 | 8 diagnostic panels |
@@ -115,6 +115,8 @@ built inside the reference script, so parity is still checked.
 | B13 | `meplot` | `omit` is off by one (`omit=3` drops 2 points; `omit=0` adds an NA point) | **done** |
 | B14 | `quant` | Tail probability uses the requested k instead of the actual number of exceedances (ties) | **done** |
 | B15 | all observed-information SEs | R's Hessian step is absolute 1e-3: wrong SEs for small parameters (pot on BMW losses: se(ξ) 0.035 vs 0.089) | **done:** relative step |
+| B16 | `gpdbiv` | Pairs the two series by position: dates ignored, unequal lengths silently recycled, one NaN makes the likelihood NaN | **done:** pair on common index, error on unequal lengths, drop NaN pairs |
+| B17 | `gpdbiv`, `interpret.gpdbiv` | ξ = 0 gives a wrong Fréchet transform (`(1+0)^Inf = 1`); `p12` computed as `1 − F1 − F2 + F12` loses digits | **done:** exponential limit; `p12 = p1 + p2 − V` |
 | B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
 
 ## 4. Phases
@@ -127,7 +129,7 @@ built inside the reference script, so parity is still checked.
 | **3** ✔ | EDA: `emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex` | `legacy=True` matches R to ≤1e-12 (62 tests pass) |
 | **4** ✔ | `shape`, `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev`; R's BFGS port; exact profile intervals | `legacy=True` identical to R; fixed endpoints verified by brute force (75 tests pass) |
 | **5** ✔ | `pot` (point process) + declustering | `legacy=True` identical to R; works with `gpd_q`/`gpd_sfall`/`riskmeasures` (82 tests pass) |
-| 6 | `gpdbiv`, `interpret_gpdbiv` | bmw/siemens fit (the help-page example) matches |
+| **6** ✔ | `gpdbiv`, `interpret_gpdbiv` | `legacy=True` matches R (likelihood bit-exact, fits ≤1e-10); default reaches R's tightly converged optimum (93 tests pass) |
 | 7 | matplotlib layer for everything above | visual check against R's PNGs for the demos |
 | 8 | (later) explanatory guides / notebooks reproducing the 4 evir demos and McNeil's danish analysis | |
 

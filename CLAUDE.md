@@ -5,14 +5,14 @@ Python port of R package **evir 1.7-4** (McNeil's EVIS). Repo: `liborseda/evip`
 (public) when needed; read `R/*.R` there for the function being ported.
 
 ## Status
-Phases 0–5 done (see `PORT_PLAN.md` §4). **Next: phase 6** = `gpdbiv`,
-`interpret_gpdbiv` (evir `R/bvpot.R`) → new module `src/evip/bvpot.py`.
-Then phase 7 (matplotlib plots, `src/evip/plot.py`), then phase 8 (guides).
+Phases 0–6 done (see `PORT_PLAN.md` §4). **Next: phase 7** = matplotlib
+plots for everything (`src/evip/plot.py`; evir's `plot.*`, `tailplot`,
+decluster/pot/gpdbiv pictures, no interactive menus). Then phase 8 (guides).
 
 ## Policy (decided by the user)
 - Fix evir bugs **by default**; `legacy=True` reproduces evir exactly.
 - Log every deviation in `docs/differences.md`; add bug ids to
-  `PORT_PLAN.md` §3 (B1–B15 used so far; next is B16).
+  `PORT_PLAN.md` §3 (B1–B17 used so far; next is B18).
 - Package name `evip`, Python >= 3.10, GPL-2.0-or-later.
 
 ## How the code is organised
@@ -23,12 +23,13 @@ Then phase 7 (matplotlib plots, `src/evip/plot.py`), then phase 8 (guides).
   Legacy: R defaults + absolute Hessian step 1e-3; default: reltol 1e-13 with
   restarts + relative Hessian step (B15).
 - Legacy likelihoods are written with scalar `math` functions and `math.fsum`
-  (matches R's long-double sums); default likelihoods use numpy, `inf` for
+  (approximates R's long-double sums; `bvpot` needs the exact sequential
+  long-double sum: `np.cumsum(..., dtype=np.longdouble)`); default likelihoods use numpy, `inf` for
   infeasible points, ξ = 0 limits.
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
   `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
-  block_maxima), `eda`, `bmax`, `pot`, `potpp`, `datasets`.
+  block_maxima), `eda`, `bmax`, `pot`, `potpp`, `bvpot`, `datasets`.
 
 ## Testing
 - `tests/reference/generate_reference.R` → bit-exact JSON fixtures (hex

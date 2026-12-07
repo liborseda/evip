@@ -210,6 +210,39 @@ digit. `legacy=True` keeps R's step.
 * evir prints a hint to rescale data when the threshold is above 10; evip
   does not need it.
 
+### `gpdbiv` and `interpret_gpdbiv`
+The model is evir's (McNeil's EVIS) and is unchanged: GPD margins, Fréchet
+transform with the tail approximation `z = 1/P(Y > y)`, logistic dependence,
+joint distribution `F ≈ 1 − V(z1, z2)`, censoring at the thresholds.
+
+* **Optimiser (B11, B15).** evir uses R's BFGS with an absolute
+  finite-difference step of 1e-3 for the gradient, on scale parameters of
+  about 0.01. In the joint fit (`global = TRUE`) it stops short: for
+  `gpdbiv(-bmw, -siemens, ne1 = 100, ne2 = 100, global = TRUE)`, evir gives
+  −log L = 203.607 and ξ2 = 0.357, while the optimum is 203.590 with
+  ξ2 = 0.371. evip's default finds the optimum (a bounded Brent search for
+  α alone; restarted Nelder–Mead for the joint fit) and computes the
+  Hessian with relative steps; standard errors of the scales change by
+  5–8 %. `method="BFGS"` or `"Nelder-Mead"` selects R's optimiser.
+  With `global_fit=False` the margins are evip's default `gpd` fits, so the
+  estimated α differs from evir's in the 5th digit (evir's margins are
+  under-converged).
+* **B16: pairing.** evir pairs the two series by position (dates are ignored)
+  and recycles the shorter one. evip pairs Series on their common index (with
+  a warning when observations are dropped), raises `ValueError` for arrays of
+  unequal length, and drops pairs with a NaN.
+* **B17: ξ = 0 and `p12`.** At ξ = 0 evir's transform evaluates
+  `(1 + 0)^Inf = 1`; evip uses the exponential limit. `interpret_gpdbiv`
+  computes `p12 = p1 + p2 − V(1/p1, 1/p2)` rather than `1 − F1 − F2 + F12`,
+  avoiding cancellation (evir's value agrees to about 1e-9 relative).
+* `alpha_se` with `global_fit=False` treats the margins as known, as in
+  evir; it understates the uncertainty of α.
+* `global` is a Python keyword: the argument is `global_fit`.
+* `interpret_gpdbiv` returns a Series `p1, p2, p12, p1p2, p2_given_1,
+  p1_given_2` instead of printing; `legacy=` (default: the fit's mode)
+  selects evir's formulas. `GPDBivFit.margins` holds the two marginal
+  `GPDFit`s.
+
 ### Interval results
 `gpd_q`, `gpd_sfall` and `rlevel_gev` return a `CIResult` (`estimate`,
 `lower`, `upper`, `conf`, `method`, `se` for Wald, `max_loglik`, and the
@@ -237,4 +270,4 @@ after plotting).
   parameter name.
 
 ## Planned
-Phase 6+: `gpdbiv`, plotting. See `PORT_PLAN.md`.
+Phase 7: plotting; phase 8: guides. See `PORT_PLAN.md`.

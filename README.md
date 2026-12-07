@@ -39,6 +39,10 @@ from evip import gpd_q, gpd_sfall, rlevel_gev
 gpd_q(fit, 0.999)                            # 99.9% quantile, profile-likelihood CI
 gpd_sfall(fit, 0.999)                        # expected shortfall with CI
 rlevel_gev(gev(load_dataset("nidd.annual")), k_blocks=100)  # 100-year level
+
+from evip import gpdbiv, interpret_gpdbiv
+bv = gpdbiv(-load_dataset("bmw"), -load_dataset("siemens"), ne1=100, ne2=100)
+interpret_gpdbiv(bv, 0.05, 0.05)            # joint and conditional crash probabilities
 ```
 
 | dataset | n | dates | content |
