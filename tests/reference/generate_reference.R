@@ -168,7 +168,8 @@ gpd_cases <- list(
   list(name = "bmwloss_ne150", data = "-bmw",       nextremes = 150),
   list(name = "beta_u06",     data = "beta",        threshold = 0.6))
 getdata <- function(nm) switch(nm, danish = danish, nidd.thresh = nidd.thresh,
-                               "-bmw" = -bmw, beta = bdata)
+                               "-bmw" = -bmw, beta = bdata, NULL)
+`%||%` <- function(a, b) if (is.null(a)) b else a
 gpd_out <- list()
 for (cs in gpd_cases) {
   x <- as.numeric(getdata(cs$data))
@@ -226,6 +227,54 @@ save_fixture(list(gpd = gpd_out,
                   riskmeasures = list(p = rm_p, quantile = rmeas[, "quantile"],
                                       sfall = rmeas[, "sfall"]),
                   gev = gev_out), "fits")
+
+# ---- Phase 3: exploratory data analysis -------------------------------------
+pdf(NULL)  # evir's EDA functions always plot; discard the graphics
+qcat <- function(expr) { capture.output(r <- expr); r }  # silence cat() notes
+eda <- list()
+eda$emplot <- lapply(list("danish", "nidd.thresh"), function(nm) {
+  r <- emplot(getdata(nm) %||% get(nm)); list(data = nm, x = r$x, y = r$y) })
+ties2 <- c(1, 2, 2, 3, 3, 3, 4, 5, 5, 6, 7, 7, 7, 7, 8, 9, 10, 10)
+eda$meplot <- lapply(list(list("danish", 3), list("-bmw", 3), list("danish", 0),
+                          list("ties", 2)), function(cs) {
+  x <- if (cs[[1]] == "ties") ties2 else getdata(cs[[1]])
+  r <- meplot(x, omit = cs[[2]]); list(data = cs[[1]], omit = cs[[2]], x = r$x, y = r$y) })
+eda$qplot <- lapply(list(list("danish", 0, NA, NA), list("danish", 0.5, NA, 10),
+                         list("danish", 0, 50, 5), list("-bmw", 0.2, NA, 0.02)),
+  function(cs) {
+    x <- getdata(cs[[1]])
+    r <- qplot(x, xi = cs[[2]], trim = cs[[3]], threshold = cs[[4]])
+    list(data = cs[[1]], xi = cs[[2]], trim = cs[[3]], threshold = cs[[4]],
+         x = r$x, y = r$y, coef = lsfit(r$x, r$y)$coef) })
+hill_out <- list()
+for (cs in list(list("danish", "alpha", 15, NA, NA), list("danish", "xi", 15, 500, NA),
+                list("danish", "quantile", 15, NA, 0.999),
+                list("-bmw", "xi", 20, NA, NA), list("-bmw", "quantile", 20, 800, 0.999),
+                list("danish", "alpha", 5, 100, NA))) {
+  x <- getdata(cs[[1]])
+  r <- qcat(hill(x, option = cs[[2]], start = cs[[3]], end = cs[[4]], p = cs[[5]]))
+  hill_out[[length(hill_out) + 1]] <- list(data = cs[[1]], option = cs[[2]],
+    start = cs[[3]], end = cs[[4]], p = cs[[5]], x = r$x, y = r$y)
+}
+eda$hill <- hill_out
+eda$records <- lapply(list("danish", "-bmw", "nidd.thresh"), function(nm) {
+  r <- records(getdata(nm) %||% get(nm), do.plot = FALSE)
+  list(data = nm, number = r$number, record = r$record, trial = r$trial,
+       expected = r$expected, se = r$se) })
+ex_out <- list()
+for (cs in list(list("-bmw", "semester", 5, NA), list("-bmw", "quarter", 5, NA),
+                list("-bmw", "month", 5, NA), list("-bmw", 100, 5, NA),
+                list("danish", "month", 5, NA), list("-spto87", "year", 2, NA),
+                list("-bmw", 50, 10, 60))) {
+  x <- getdata2(cs[[1]])
+  r <- exindex(x, block = cs[[2]], start = cs[[3]], end = cs[[4]])
+  ex_out[[length(ex_out) + 1]] <- list(data = cs[[1]], block = cs[[2]],
+    start = cs[[3]], end = cs[[4]], N = r[, "N"], K = r[, "K"], un = r[, "un"],
+    theta2 = r[, "theta2"], theta = r[, "theta"])
+}
+eda$exindex <- ex_out
+invisible(dev.off())
+save_fixture(eda, "eda")
 
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))

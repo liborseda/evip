@@ -73,6 +73,50 @@ evir, but now warns, as evir's `gumbel` already did. `legacy=True` keeps
 * A warning is issued for `p ≤ p_less_thresh`, where the tail estimator
   extrapolates below the threshold.
 
+### B12: `hill(option = "quantile")` uses the wrong sample size
+evir keeps only the positive observations and then uses their count as `n` in
+the quantile estimate `X_(k) (n (1 - p) / k)^(-xi)`. With data that contain
+zeros or negatives (returns, for example) the tail probabilities are therefore
+wrong. For BMW daily losses (`-bmw`), p = 0.999, k = 50: evir gives 0.0982,
+evip 0.0784, and the empirical 99.9% quantile is 0.0782. evip uses the full
+sample size; `legacy=True` reproduces evir. Positive-only data (e.g. `danish`)
+are unaffected.
+
+### B5: `hill` with `end` beyond the positive data
+evir sizes the index by the full data length, so `end` larger than the number
+of positive observations gives NaN rows. evip caps `end` there; `legacy=True`
+keeps evir's NaN rows.
+
+### B13: `meplot(omit = )` off by one
+evir already drops the largest distinct value (it has no excesses), then
+indexes `points[1:(nl - omit)]` as if it had not. So `omit = 3` drops 2 more
+points, and `omit = 0` appends a NaN point. evip drops exactly `omit` points;
+`legacy=True` reproduces evir.
+
+### B4 in `exindex`
+The block size `r` for calendar blocks is the mean length of all blocks but
+the "first and last". evir takes these in its string-key order (B4 above),
+evip in chronological order. `legacy=True` reproduces evir. (For `bmw`
+monthly blocks both give r = 22; it matters where the true first or last block
+is short.)
+
+### EDA return values
+evir's EDA functions draw and return (invisibly) a few vectors. evip returns
+everything as data, and the drawing comes in phase 7:
+
+* `emplot` → DataFrame `x, y`.
+* `meplot` → DataFrame `threshold, mean_excess`.
+* `qplot` → `QPlot` with `x, y` and the least-squares line (`intercept`,
+  `slope`) evir draws.
+* `hill` → DataFrame `k, threshold, estimate, se, lower, upper` (evir: only
+  `x, y`).
+* `records` → DataFrame as evir, plus the `lower`/`upper` band evir plots.
+* `exindex` → DataFrame `N, K, un, theta2, theta`, with `r`, `k` in `.attrs`.
+
+The Hill estimator itself is evir's (Embrechts, Klüppelberg & Mikosch 1997,
+§6.4): `mean(log X_(1..k)) - log X_(k)`. Some texts use `X_(k+1)` instead;
+evip keeps evir's definition.
+
 ### Other API differences (no numerical change)
 
 * `rgev`, `rgpd` take `random_state` (seed or `numpy.random.Generator`).
@@ -92,4 +136,4 @@ evir, but now warns, as evir's `gumbel` already did. `legacy=True` keeps
   parameter name.
 
 ## Planned
-B1 (Wald quantile CI cross term), B5–B7: see `PORT_PLAN.md` §3.
+B1 (Wald quantile CI cross term), B6, B7: see `PORT_PLAN.md` §3.
