@@ -5,7 +5,8 @@ evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
 later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
 
 Status: **early work**, following [`PORT_PLAN.md`](PORT_PLAN.md). Done so far:
-datasets, the GEV/GPD distributions, `findthresh` and `decluster`.
+datasets, the GEV/GPD distributions, `findthresh`, `decluster`, and the
+GPD / GEV / Gumbel fits with `riskmeasures`.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
@@ -18,6 +19,12 @@ from evip import pgpd, qgev, findthresh, decluster
 u = findthresh(danish, 100)                 # threshold with ~100 exceedances
 clusters = decluster(danish[danish > u], run=5)   # runs declustering, gaps in days
 qgev(0.99, xi=0.0, mu=10, sigma=2)          # xi = 0 (Gumbel) works
+
+from evip import gpd, riskmeasures, gev
+fit = gpd(danish, threshold=10)              # ML fit to the excesses over 10
+print(fit)                                   # xi = 0.497 (0.136), beta = 6.98 (1.11)
+riskmeasures(fit, [0.99, 0.999])             # VaR and expected shortfall
+gev(load_dataset("bmw"), block="semester")   # block maxima by calendar period
 ```
 
 | dataset | n | dates | content |

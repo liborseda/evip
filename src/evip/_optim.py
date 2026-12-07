@@ -1,0 +1,212 @@
+"""Optimisation used by the fitting functions.
+
+``nmmin`` is a line-by-line port of R's Nelder–Mead (``nmmin`` in
+``src/appl/optim.c``), the method ``optim()`` uses by default and therefore
+the one behind every evir fit. With R's default control it follows the same
+path as R, so ``legacy=True`` fits reproduce evir's (not fully converged)
+estimates. The default evip mode runs the same algorithm to a much tighter
+tolerance, with restarts, so the estimate is the actual maximum-likelihood
+point.
+"""
+
+from __future__ import annotations
+
+import math
+import warnings
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from ._rcompat import optimhess
+
+__all__ = ["nmmin", "OptimResult", "minimize_nll", "R_RELTOL"]
+
+R_RELTOL = math.sqrt(np.finfo(float).eps)  # 1.490116e-08, R's default reltol
+_BIG = 1.0e35
+
+
+@dataclass
+class OptimResult:
+    par: np.ndarray
+    value: float
+    fncount: int
+    convergence: int  # 0 = ok, 1 = maxit reached, 10 = degenerate simplex (R codes)
+
+
+def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
+          reltol: float = R_RELTOL, alpha: float = 1.0, beta: float = 0.5,
+          gamma: float = 2.0, maxit: int = 500) -> OptimResult:
+    """R's Nelder–Mead minimiser, ported literally (1-based indices kept as H, L)."""
+    bvec = np.array(par, dtype=float)
+    n = bvec.size
+    if maxit <= 0:
+        return OptimResult(bvec, float(fn(bvec)), 0, 0)
+    f = float(fn(bvec))
+    if not math.isfinite(f):
+        raise ValueError("function cannot be evaluated at initial parameters")
+    funcount = 1
+    convtol = reltol * (abs(f) + reltol)
+    n1 = n + 1
+    C = n + 2
+    P = np.zeros((n + 1, n + 2))  # rows 0..n-1 parameters, row n values
+    P[n1 - 1, 0] = f
+    P[:n, 0] = bvec
+    L = 1
+    size = 0.0
+    step = 0.0
+    for i in range(n):
+        if 0.1 * abs(bvec[i]) > step:
+            step = 0.1 * abs(bvec[i])
+    if step == 0.0:
+        step = 0.1
+    for j in range(2, n1 + 1):
+        P[:n, j - 1] = bvec
+        trystep = step
+        while P[j - 2, j - 1] == bvec[j - 2]:
+            P[j - 2, j - 1] = bvec[j - 2] + trystep
+            trystep *= 10
+        size += trystep
+    oldsize = size
+    calcvert = True
+    fail = 0
+
+    def ev(x):
+        v = float(fn(x))
+        return v if math.isfinite(v) else _BIG
+
+    while True:
+        if calcvert:
+            for j in range(n1):
+                if j + 1 != L:
+                    bvec = P[:n, j].copy()
+                    P[n1 - 1, j] = ev(bvec)
+                    funcount += 1
+            calcvert = False
+
+        VL = P[n1 - 1, L - 1]
+        VH = VL
+        H = L
+        for j in range(1, n1 + 1):
+            if j != L:
+                f = P[n1 - 1, j - 1]
+                if f < VL:
+                    L = j
+                    VL = f
+                if f > VH:
+                    H = j
+                    VH = f
+
+        if VH <= VL + convtol or VL <= abstol:
+            break
+
+        for i in range(n):
+            temp = -P[i, H - 1]
+            for j in range(n1):
+                temp += P[i, j]
+            P[i, C - 1] = temp / n
+        bvec = (1.0 + alpha) * P[:n, C - 1] - alpha * P[:n, H - 1]
+        f = ev(bvec)
+        funcount += 1
+        VR = f
+        if VR < VL:
+            P[n1 - 1, C - 1] = f
+            for i in range(n):
+                f = gamma * bvec[i] + (1 - gamma) * P[i, C - 1]
+                P[i, C - 1] = bvec[i]
+                bvec[i] = f
+            f = ev(bvec)
+            funcount += 1
+            if f < VR:
+                P[:n, H - 1] = bvec
+                P[n1 - 1, H - 1] = f
+            else:
+                P[:n, H - 1] = P[:n, C - 1]
+                P[n1 - 1, H - 1] = VR
+        else:
+            if VR < VH:
+                P[:n, H - 1] = bvec
+                P[n1 - 1, H - 1] = VR
+            bvec = (1 - beta) * P[:n, H - 1] + beta * P[:n, C - 1]
+            f = ev(bvec)
+            funcount += 1
+            if f < P[n1 - 1, H - 1]:
+                P[:n, H - 1] = bvec
+                P[n1 - 1, H - 1] = f
+            elif VR >= VH:
+                calcvert = True
+                size = 0.0
+                for j in range(n1):
+                    if j + 1 != L:
+                        for i in range(n):
+                            P[i, j] = beta * (P[i, j] - P[i, L - 1]) + P[i, L - 1]
+                            size += abs(P[i, j] - P[i, L - 1])
+                if size < oldsize:
+                    oldsize = size
+                else:
+                    fail = 10
+                    break
+        if funcount > maxit:
+            break
+
+    if funcount > maxit:
+        fail = 1
+    return OptimResult(P[:n, L - 1].copy(), float(P[n1 - 1, L - 1]), funcount, fail)
+
+
+def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
+                 control: dict | None = None, hessian: bool = True):
+    """Minimise a negative log-likelihood the evir way.
+
+    * ``legacy=True``: one ``nmmin`` run with R's defaults (``reltol`` 1.49e-8,
+      ``maxit`` 500), as ``optim(start, fn, hessian = TRUE)`` does.
+    * default: ``nmmin`` with ``reltol`` 1e-13 and ``maxit`` 20000, restarted
+      from its own solution until the value stops improving.
+
+    ``control`` overrides ``reltol``/``abstol``/``maxit``/``alpha``/``beta``/
+    ``gamma``, like ``optim(control = )``. Returns ``(OptimResult, hessian)``.
+    The Hessian is R's ``optimHess`` at the solution, or None if it cannot be
+    computed (a warning is issued).
+    """
+    ctrl = {} if legacy else {"reltol": 1e-13, "maxit": 20000}
+    ctrl.update(control or {})
+    res = nmmin(fn, start, **ctrl)
+    if not legacy:
+        for _ in range(5):  # restarts: a fresh simplex escapes NM stagnation
+            again = nmmin(fn, res.par, **ctrl)
+            improved = again.value < res.value - 1e-12 * (abs(res.value) + 1e-12)
+            if again.value <= res.value:
+                res = OptimResult(again.par, again.value, res.fncount + again.fncount,
+                                  again.convergence)
+            if not improved:
+                break
+    if res.convergence:
+        warnings.warn("optimization may not have succeeded", RuntimeWarning, stacklevel=3)
+    hess = None
+    if hessian:
+        try:
+            hess = optimhess(fn, res.par)
+        except FloatingPointError as e:
+            warnings.warn(f"Hessian could not be computed: {e}", RuntimeWarning, stacklevel=3)
+    return res, hess
+
+
+def invert_hessian(hess) -> np.ndarray:
+    """``solve(hessian)`` with NaNs when singular (R would stop with an error)."""
+    if hess is None:
+        return None
+    try:
+        return np.linalg.inv(hess)
+    except np.linalg.LinAlgError:
+        warnings.warn("Hessian is singular; standard errors unavailable", RuntimeWarning,
+                      stacklevel=3)
+        return np.full_like(hess, np.nan)
+
+
+def ses_from(varcov) -> np.ndarray:
+    d = np.diag(varcov)
+    with np.errstate(invalid="ignore"):
+        if np.any(d < 0):
+            warnings.warn("negative variance estimate; NaN standard error", RuntimeWarning,
+                          stacklevel=3)
+        return np.sqrt(d)

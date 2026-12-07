@@ -8,11 +8,12 @@ behave like R's, down to the formulas used.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 import numpy as np
 
-__all__ = ["ppoints", "seq_length", "r_var", "optimhess", "fmm_spline_coef",
+__all__ = ["ppoints", "seq_length", "r_mean", "r_var", "optimhess", "fmm_spline_coef",
            "fmm_spline_eval", "spline"]
 
 
@@ -59,9 +60,20 @@ def seq_length(start: float, stop: float, n: int) -> np.ndarray:
     return out
 
 
+def r_mean(x) -> float:
+    """R's ``mean``: sum accumulated in extended precision, then a correction
+    pass. ``math.fsum`` (exactly rounded) reproduces it in practice."""
+    x = np.asarray(x, dtype=float).ravel()
+    m = math.fsum(x) / x.size
+    return m + math.fsum(x - m) / x.size
+
+
 def r_var(x) -> float:
-    """R's ``var`` for a vector: the sample variance (denominator n - 1)."""
-    return float(np.var(np.asarray(x, dtype=float), ddof=1))
+    """R's ``var`` for a vector: the sample variance (denominator n - 1),
+    two-pass and accurately summed like R's ``cov.c``."""
+    x = np.asarray(x, dtype=float).ravel()
+    m = r_mean(x)
+    return math.fsum((x - m) ** 2) / (x.size - 1)
 
 
 def _num_grad(fn: Callable, p: np.ndarray, ndeps: np.ndarray) -> np.ndarray:

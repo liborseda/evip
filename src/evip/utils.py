@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-__all__ = ["findthresh", "decluster", "as_series", "time_gaps"]
+__all__ = ["findthresh", "decluster", "as_series", "time_gaps", "block_maxima"]
 
 
 def findthresh(data, ne):
@@ -91,3 +91,46 @@ def decluster(series, run: float) -> pd.Series:
     keep = np.array([st + np.argmax(seg)
                      for st, seg in zip(starts, np.split(values, starts[1:]))])
     return s.iloc[keep]
+
+
+_PERIODS = ("semester", "quarter", "month", "year")
+
+
+def block_maxima(data, block, *, legacy: bool = False):
+    """Split ``data`` into blocks and return ``(maxima, lengths)``.
+
+    ``block`` is either a block size (consecutive observations; the last block
+    may be shorter) or a calendar period: ``"semester"``, ``"quarter"``,
+    ``"month"`` or ``"year"``. Calendar periods need a ``DatetimeIndex``.
+
+    Calendar blocks are returned in chronological order. evir orders them by
+    the string key ``paste(year - 1900, period)``, so for example October comes
+    before February. ``legacy=True`` reproduces that order (C-locale
+    collation), as in ``docs/differences.md`` B4.
+    """
+    s = as_series(data)
+    values = s.to_numpy()
+    if isinstance(block, str):
+        if block not in _PERIODS:
+            raise ValueError(f"unknown time period {block!r}; use one of {_PERIODS}")
+        if not isinstance(s.index, pd.DatetimeIndex):
+            raise TypeError("calendar blocks need a Series with a DatetimeIndex")
+        year = s.index.year.to_numpy() - 1900
+        mon = s.index.month.to_numpy() - 1
+        period = {"semester": mon // 6, "quarter": mon // 3, "month": mon,
+                  "year": np.zeros_like(mon)}[block]
+        if legacy and block != "year":
+            keys = np.array([f"{y} {p}" for y, p in zip(year, period)])
+        else:
+            keys = year * 12 + period
+        uniq, inv = np.unique(keys, return_inverse=True)  # sorted keys
+    else:
+        size = int(block)
+        if size != block or size < 1:
+            raise ValueError("block must be a positive integer or a calendar period")
+        inv = np.arange(values.size) // size
+        uniq = np.unique(inv)
+    maxima = np.full(uniq.size, -np.inf)
+    np.maximum.at(maxima, inv, values)
+    lengths = np.bincount(inv, minlength=uniq.size)
+    return maxima, lengths

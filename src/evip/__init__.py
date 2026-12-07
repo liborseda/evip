@@ -9,11 +9,14 @@ evir accept ``legacy=True`` to reproduce evir. See ``docs/differences.md``.
 
 from .datasets import dataset_info, list_datasets, load_dataset
 from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
-from .utils import decluster, findthresh
+from .bmax import GEVFit, gev, gumbel
+from .pot import GPDFit, gpd, riskmeasures
+from .utils import block_maxima, decluster, findthresh
 
 __version__ = "0.0.1"
 __all__ = [
     "load_dataset", "list_datasets", "dataset_info",
     "dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd",
-    "findthresh", "decluster",
+    "findthresh", "decluster", "block_maxima",
+    "gpd", "GPDFit", "riskmeasures", "gev", "gumbel", "GEVFit",
 ]
