@@ -353,5 +353,31 @@ for (cs in list(list("danish", 10, NA, NA), list("danish", NA, 150, NA),
 invisible(dev.off())
 save_fixture(list(pot = pot_out), "pot")
 
+# ---- Phase 6: gpdbiv, interpret.gpdbiv ----------------------------------------
+bvinfo <- function(f) list(
+  u1 = f$u1, u2 = f$u2, ne1 = f$ne1, ne2 = f$ne2, lambda1 = f$lambda1,
+  lambda2 = f$lambda2, alpha = f$alpha, alpha_se = f$alpha.se,
+  par_ests1 = f$par.ests1, par_ses1 = f$par.ses1, par_ests2 = f$par.ests2,
+  par_ses2 = f$par.ses2, converged = f$convergence %||% f$converged,
+  nllh_final = f$nllh.final, data1 = f$data1, delta1 = as.numeric(f$delta1),
+  data2 = f$data2, delta2 = as.numeric(f$delta2))
+bv_out <- list()
+pts <- list(c(0.05, 0.05), c(0.04, 0.06), c(0.1, 0.1))
+for (cs in list(list(100, 100, NA, NA, FALSE), list(100, 100, NA, NA, TRUE),
+                list(NA, NA, 0.03, 0.025, FALSE), list(NA, 150, 0.03, NA, TRUE))) {
+  args <- list(-bmw, -siemens, u1 = cs[[3]], u2 = cs[[4]], ne1 = cs[[1]],
+               ne2 = cs[[2]], global = cs[[5]])
+  f <- suppressWarnings(do.call(gpdbiv, args))
+  ft <- suppressWarnings(do.call(gpdbiv, c(args, list(method = "Nelder-Mead",
+                                 control = list(reltol = 1e-14, maxit = 1e5)))))
+  f0 <- suppressWarnings(do.call(gpdbiv, c(args, list(control = list(maxit = 0)))))
+  bv_out[[length(bv_out) + 1]] <- list(
+    ne1 = cs[[1]], ne2 = cs[[2]], u1_arg = cs[[3]], u2_arg = cs[[4]], global = cs[[5]],
+    default = bvinfo(f), tight = bvinfo(ft), nllh_start = f0$nllh.final,
+    interpret = lapply(pts, function(p) list(x = p[1], y = p[2],
+      probs = qcat(interpret.gpdbiv(f, p[1], p[2])))))
+}
+save_fixture(list(gpdbiv = bv_out), "bvpot")
+
 cat("R", R.version.string, "evir", as.character(packageVersion("evir")), "\n",
     file = file.path(out_dir, "VERSION"))
