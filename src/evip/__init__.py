@@ -8,6 +8,7 @@ evir accept ``legacy=True`` to reproduce evir. See ``docs/differences.md``.
 """
 
 from .datasets import dataset_info, list_datasets, load_dataset
+from .eda import emplot, exindex, hill, meplot, qplot, records
 from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
 from .bmax import GEVFit, gev, gumbel
 from .pot import GPDFit, gpd, riskmeasures
@@ -19,4 +20,5 @@ __all__ = [
     "dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd",
     "findthresh", "decluster", "block_maxima",
     "gpd", "GPDFit", "riskmeasures", "gev", "gumbel", "GEVFit",
+    "emplot", "meplot", "qplot", "hill", "records", "exindex",
 ]

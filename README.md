@@ -6,7 +6,8 @@ later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original
 
 Status: **early work**, following [`PORT_PLAN.md`](PORT_PLAN.md). Done so far:
 datasets, the GEV/GPD distributions, `findthresh`, `decluster`, and the
-GPD / GEV / Gumbel fits with `riskmeasures`.
+GPD / GEV / Gumbel fits with `riskmeasures`, and the exploratory tools
+(`emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex`).
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
@@ -25,6 +26,11 @@ fit = gpd(danish, threshold=10)              # ML fit to the excesses over 10
 print(fit)                                   # xi = 0.497 (0.136), beta = 6.98 (1.11)
 riskmeasures(fit, [0.99, 0.999])             # VaR and expected shortfall
 gev(load_dataset("bmw"), block="semester")   # block maxima by calendar period
+
+from evip import meplot, hill, exindex
+meplot(danish)                               # mean excess vs threshold
+hill(danish, option="xi", end=500)           # Hill estimates of xi for k = 500..15
+exindex(-load_dataset("bmw"), "quarter")     # extremal index (clustering of extremes)
 ```
 
 | dataset | n | dates | content |
