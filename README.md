@@ -7,7 +7,9 @@ later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original
 Status: **early work**, following [`PORT_PLAN.md`](PORT_PLAN.md). Done so far:
 datasets, the GEV/GPD distributions, `findthresh`, `decluster`, and the
 GPD / GEV / Gumbel fits with `riskmeasures`, and the exploratory tools
-(`emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex`).
+(`emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex`), threshold sweeps
+(`shape`, `quant`) and confidence intervals for tail quantiles, expected
+shortfall and return levels (`gpd_q`, `gpd_sfall`, `rlevel_gev`).
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
@@ -31,6 +33,11 @@ from evip import meplot, hill, exindex
 meplot(danish)                               # mean excess vs threshold
 hill(danish, option="xi", end=500)           # Hill estimates of xi for k = 500..15
 exindex(-load_dataset("bmw"), "quarter")     # extremal index (clustering of extremes)
+
+from evip import gpd_q, gpd_sfall, rlevel_gev
+gpd_q(fit, 0.999)                            # 99.9% quantile, profile-likelihood CI
+gpd_sfall(fit, 0.999)                        # expected shortfall with CI
+rlevel_gev(gev(load_dataset("nidd.annual")), k_blocks=100)  # 100-year level
 ```
 
 | dataset | n | dates | content |

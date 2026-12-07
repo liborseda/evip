@@ -20,7 +20,7 @@ import numpy as np
 
 from ._rcompat import optimhess
 
-__all__ = ["nmmin", "OptimResult", "minimize_nll", "R_RELTOL"]
+__all__ = ["nmmin", "vmmin", "OptimResult", "minimize_nll", "R_RELTOL"]
 
 R_RELTOL = math.sqrt(np.finfo(float).eps)  # 1.490116e-08, R's default reltol
 _BIG = 1.0e35
@@ -210,3 +210,122 @@ def ses_from(varcov) -> np.ndarray:
             warnings.warn("negative variance estimate; NaN standard error", RuntimeWarning,
                           stacklevel=3)
         return np.sqrt(d)
+
+
+def _fmingr(fn, p, ndeps=1e-3):
+    # R's numerical gradient for optim() (central differences, absolute step)
+    df = np.empty_like(p)
+    x = p.copy()
+    for i in range(p.size):
+        x[i] = p[i] + ndeps
+        v1 = float(fn(x))
+        x[i] = p[i] - ndeps
+        v2 = float(fn(x))
+        df[i] = (v1 - v2) / (2 * ndeps)
+        if not math.isfinite(df[i]):
+            raise FloatingPointError(f"non-finite finite-difference value [{i + 1}]")
+        x[i] = p[i]
+    return df
+
+
+def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
+          reltol: float = R_RELTOL, maxit: int = 100, ndeps: float = 1e-3) -> OptimResult:
+    """R's BFGS (``vmmin`` in ``src/appl/optim.c``) with R's numerical
+    gradient, as ``optim(par, fn, method = "BFGS")`` runs it. Ported literally."""
+    stepredn, acctol, reltest = 0.2, 0.0001, 10.0
+    b = np.array(par, dtype=float)
+    n = b.size
+    if maxit <= 0:
+        return OptimResult(b, float(fn(b)), 0, 0)
+    f = float(fn(b))
+    if not math.isfinite(f):
+        raise ValueError("initial value in 'vmmin' is not finite")
+    fmin = f
+    funcount = gradcount = 1
+    g = _fmingr(fn, b, ndeps)
+    it = 1
+    ilast = gradcount
+    B = np.zeros((n, n))
+    t = np.zeros(n)
+    X = np.zeros(n)
+    c = np.zeros(n)
+    count = 0
+    while True:
+        if ilast == gradcount:
+            B[:] = 0.0
+            np.fill_diagonal(B, 1.0)
+        X[:] = b
+        c[:] = g
+        gradproj = 0.0
+        for i in range(n):
+            s = 0.0
+            for j in range(i + 1):
+                s -= B[i, j] * g[j]
+            for j in range(i + 1, n):
+                s -= B[j, i] * g[j]
+            t[i] = s
+            gradproj += s * g[i]
+        if gradproj < 0.0:
+            steplength = 1.0
+            accpoint = False
+            while True:
+                count = 0
+                for i in range(n):
+                    b[i] = X[i] + steplength * t[i]
+                    if reltest + X[i] == reltest + b[i]:
+                        count += 1
+                if count < n:
+                    f = float(fn(b))
+                    funcount += 1
+                    accpoint = math.isfinite(f) and f <= fmin + gradproj * steplength * acctol
+                    if not accpoint:
+                        steplength *= stepredn
+                if count == n or accpoint:
+                    break
+            enough = (f > abstol) and abs(f - fmin) > reltol * (abs(fmin) + reltol)
+            if not enough:
+                count = n
+                fmin = f
+            if count < n:
+                fmin = f
+                g = _fmingr(fn, b, ndeps)
+                gradcount += 1
+                it += 1
+                D1 = 0.0
+                for i in range(n):
+                    t[i] = steplength * t[i]
+                    c[i] = g[i] - c[i]
+                    D1 += t[i] * c[i]
+                if D1 > 0:
+                    D2 = 0.0
+                    for i in range(n):
+                        s = 0.0
+                        for j in range(i + 1):
+                            s += B[i, j] * c[j]
+                        for j in range(i + 1, n):
+                            s += B[j, i] * c[j]
+                        X[i] = s
+                        D2 += s * c[i]
+                    D2 = 1.0 + D2 / D1
+                    for i in range(n):
+                        for j in range(i + 1):
+                            B[i, j] += (D2 * t[i] * t[j] - X[i] * t[j] - t[i] * X[j]) / D1
+                else:
+                    ilast = gradcount
+            else:
+                if ilast < gradcount:
+                    count = 0
+                    ilast = gradcount
+        else:
+            count = 0
+            if ilast == gradcount:
+                count = n
+            else:
+                ilast = gradcount
+        if it >= maxit:
+            break
+        if gradcount - ilast > 2 * n:
+            ilast = gradcount
+        if count == n and ilast == gradcount:
+            break
+    return OptimResult(b.copy(), fmin, funcount, 0 if it < maxit else 1)

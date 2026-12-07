@@ -1,7 +1,6 @@
-"""Block maxima: GEV and Gumbel fits (evir ``bmax.R``).
+"""Block maxima: GEV and Gumbel fits and return levels (evir ``bmax.R``).
 
-``rlevel.gev`` (profile-likelihood return levels) and the residual plots
-follow in later phases.
+The residual plots follow in phase 7.
 """
 
 from __future__ import annotations
@@ -13,11 +12,12 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ._optim import invert_hessian, minimize_nll, ses_from
+from ._optim import invert_hessian, minimize_nll, nmmin, ses_from
+from ._profile import CIResult, Profile, grid_interval, root_interval
 from ._rcompat import r_mean, r_var
 from .utils import as_series, block_maxima
 
-__all__ = ["GEVFit", "gev", "gumbel"]
+__all__ = ["GEVFit", "gev", "gumbel", "rlevel_gev"]
 
 _EULER = 0.57722  # the constant evir uses for the moment starting values
 
@@ -184,3 +184,94 @@ def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
                   par_ses=pd.Series(ses_from(varcov), index=names),
                   varcov=varcov, converged=res.convergence, nllh_final=res.value,
                   legacy=legacy, dist="gumbel")
+
+
+# ------------------------------------------------------------- return levels
+_RL_GRID = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.25, 1.5, 1.75, 2,
+            2.25, 2.5, 2.75, 3, 3.25, 3.5, 4.5)
+
+
+def _rl_pll_legacy(theta, tmp, pp, rli):
+    th1, th2 = float(theta[0]), float(theta[1])
+    try:
+        mu = rli + (th2 * (1 - math.pow(-math.log(1 - pp), -th1))) / th1
+        y = [1 + (th1 * (t - mu)) / th2 for t in tmp]
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return math.nan
+    if th2 < 0 or min(y) < 0:
+        return 1e6
+    try:
+        term1 = len(y) * math.log(th2)
+        term2 = math.fsum((1 + 1 / th1) * math.log(v) for v in y)
+        term3 = math.fsum(math.pow(v, -1 / th1) for v in y)
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return math.nan
+    return term1 + term2 + term3
+
+
+def _return_level(xi, mu, sigma, pp):
+    """The (1 - pp) quantile of the GEV: exceeded on average once in 1/pp blocks."""
+    yp = -math.log(1 - pp)
+    return mu - sigma * math.log(yp) if xi == 0 else mu + sigma * (yp ** (-xi) - 1) / xi
+
+
+def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
+               legacy: bool = False) -> CIResult:
+    """The ``k_blocks`` return level of a GEV fit with a profile-likelihood interval.
+
+    The return level is the level exceeded on average once every ``k_blocks``
+    blocks (the ``1 - 1/k_blocks`` quantile of the fitted GEV).
+
+    Differences from evir (``legacy=True`` reproduces evir, whose level is
+    fixed at 95%; ``conf`` then only sets the cut-off):
+
+    * B7: evir profiles the likelihood on the fixed grid
+      ``v * (0.5, 0.6, …, 4.5)`` around the estimate ``v`` and reads the interval
+      off a spline through it. The interval can be truncated at ``4.5 v`` or
+      coarse, and the grid makes no sense if ``v <= 0``. Each profile point is
+      also optimised with R's default tolerance from a fixed start. evip solves
+      for the endpoints exactly.
+    """
+    if fit.dist != "gev" or "xi" not in fit.par_ests.index:
+        raise ValueError("Use this function after a GEV rather than a Gumbel fit")
+    xi, sigma, mu = (float(fit.par_ests[k]) for k in ("xi", "sigma", "mu"))
+    pp = 1 / k_blocks
+    data = np.asarray(fit.data, dtype=float)
+    if legacy:
+        v = mu + (sigma / xi) * ((-math.log(1 - pp)) ** (-xi) - 1)
+        overallmax = -fit.nllh_final
+        theta0 = [0.01, math.sqrt(6 * r_var(data)) / math.pi]
+        tmp = [float(t) for t in data]
+        rl = [v * c for c in _RL_GRID]
+        parmax = [-nmmin(lambda th: _rl_pll_legacy(th, tmp, pp, r), theta0).value for r in rl]
+        lower, upper, _, _ = grid_interval(rl, parmax, overallmax, conf, keep_conf=0.9999)
+        prof = pd.DataFrame({"x": rl, "loglik": parmax})
+        return CIResult(v, lower, upper, conf, "likelihood", max_loglik=overallmax,
+                        profile=prof)
+
+    v = _return_level(xi, mu, sigma, pp)
+    yp = -math.log(1 - pp)
+
+    def nll_given(z):
+        def f(theta):
+            x, s = float(theta[0]), float(theta[1])
+            if s <= 0:
+                return math.inf
+            m = z + s * math.log(yp) if x == 0 else z - s * (yp ** (-x) - 1) / x
+            return _gev_nll((x, s, m), data)
+        return f
+
+    sigma0 = math.sqrt(6 * r_var(data)) / math.pi
+    prof = Profile(nll_given, [xi, sigma], fallback_starts=([0.1, sigma0], [0.01, sigma0],
+                                                            [-0.1, sigma0]))
+    lmax = -_gev_nll((xi, sigma, mu), data)
+    # delta-method standard error, used only to size the bracketing steps
+    eps = 1e-6
+    grad = np.array([
+        (_return_level(xi + eps, mu, sigma, pp) - _return_level(xi - eps, mu, sigma, pp)) / (2 * eps),
+        (_return_level(xi, mu, sigma + eps, pp) - _return_level(xi, mu, sigma - eps, pp)) / (2 * eps),
+        1.0])
+    var = float(grad @ fit.varcov @ grad) if np.all(np.isfinite(fit.varcov)) else math.nan
+    scale = math.sqrt(var) if var > 0 else max(abs(v), sigma) * 0.1
+    lower, upper = root_interval(prof, v, lmax, conf, scale)
+    return CIResult(v, lower, upper, conf, "likelihood", max_loglik=lmax, profile=prof.frame())

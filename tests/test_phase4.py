@@ -1,0 +1,200 @@
+"""shape, quant, gpd_q, gpd_sfall, rlevel_gev against R (fixtures/phase4.json)
+and against independent calculations for the fixed (default) behaviour."""
+
+import math
+
+import numpy as np
+import pytest
+from conftest import num, scalar
+from scipy import optimize, stats
+
+from evip import load_dataset
+from evip.bmax import _gev_nll, gev, rlevel_gev
+from evip.pot import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, shape
+
+pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
+
+DATA = {"danish": lambda: load_dataset("danish"), "-bmw": lambda: -load_dataset("bmw"),
+        "nidd.thresh": lambda: load_dataset("nidd.thresh"),
+        "nidd.annual": lambda: load_dataset("nidd.annual"),
+        "-siemens": lambda: -load_dataset("siemens")}
+
+
+def _opt(v):
+    x = scalar(v)
+    return None if np.isnan(x) else x
+
+
+def _gpdq_fit(c, legacy=True):
+    ne = _opt(c["nextremes_arg"])
+    return gpd(DATA[c["data"]](), threshold=_opt(c["threshold_arg"]),
+               nextremes=None if ne is None else int(ne), legacy=legacy)
+
+
+# ------------------------------------------------------------- legacy == R
+def test_shape_legacy(fixture):
+    for c in fixture("phase4")["shape"]:
+        kw = {k: int(scalar(c[k])) for k in ("models", "start", "end")}
+        out = shape(DATA[c["data"]](), legacy=True, **kw)
+        np.testing.assert_array_equal(out["exceedances"], num(c["exceedances"]))
+        np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
+        np.testing.assert_allclose(out["shape"], num(c["shape"]), rtol=1e-12)
+        np.testing.assert_allclose(out["se"], num(c["se"]), rtol=1e-12)
+
+
+def test_quant_legacy(fixture):
+    for c in fixture("phase4")["quant"]:
+        kw = {k: int(scalar(c[k])) for k in ("models", "start", "end")}
+        out = quant(DATA[c["data"]](), p=scalar(c["p"]), legacy=True, **kw)
+        np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
+        for col in ("qest", "lower", "upper"):
+            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-12)
+
+
+def test_gpd_q_sfall_legacy(fixture):
+    for c in fixture("phase4")["gpdq"]:
+        f = _gpdq_fit(c)
+        p = scalar(c["p"])
+        assert max(f.data) * 1.5 == scalar(c["plotmax"])
+        cases = [("q_lik", gpd_q(f, p, legacy=True)),
+                 ("q_lik99", gpd_q(f, p, ci_p=0.99, like_num=80, legacy=True)),
+                 ("q_eplot", gpd_q(f, 0.99, tail=False, legacy=True)),
+                 ("sfall", gpd_sfall(f, p, legacy=True))]
+        for key, res in cases:  # grid + spline: identical to R
+            np.testing.assert_allclose(res.as_series().to_numpy(), num(c[key]), rtol=1e-12,
+                                       err_msg=f"{c['data']} {key}")
+        wald = gpd_q(f, p, ci_type="wald", legacy=True)
+        np.testing.assert_allclose(wald.as_series().to_numpy(), num(c["q_wald"]), rtol=1e-7)
+
+
+def test_rlevel_legacy(fixture):
+    for c in fixture("phase4")["rlevel"]:
+        b = c["block"]
+        block = b if isinstance(b, str) else _opt(b)
+        block = None if block is None else (block if isinstance(block, str) else int(block))
+        f = gev(DATA[c["data"]](), block=block, legacy=True)
+        assert f.nllh_final == scalar(c["nllh_final"])
+        res = rlevel_gev(f, scalar(c["k_blocks"]), legacy=True)
+        np.testing.assert_allclose(list(res), num(c["rlevel"]), rtol=1e-12)
+
+
+# ------------------------------------------------- fixed behaviour, checked
+def _brute_profile(nll_of_nuisance, starts):
+    best = math.inf
+    for x0 in starts:
+        r = optimize.minimize(nll_of_nuisance, x0, method="Nelder-Mead",
+                              options=dict(xatol=1e-11, fatol=1e-12, maxiter=40000))
+        best = min(best, r.fun)
+    return -best
+
+
+def test_gpd_q_endpoints_are_exact():
+    f = gpd(load_dataset("danish"), threshold=10)
+    excess = f.data - f.threshold
+    lam = 1 / (1 - f.p_less_thresh)
+    for p, conf in ((0.999, 0.95), (0.99, 0.99)):
+        res = gpd_q(f, p, ci_p=conf)
+        a = lam * (1 - p)
+        cut = -f.nllh_final - stats.chi2.ppf(conf, 1) / 2
+        for z in (res.lower, res.upper):
+            def nll(t, z=z):
+                g = (a ** (-t[0]) - 1) / t[0]
+                return _gpd_nll((t[0], (z - f.threshold) / g), excess) if g > 0 else math.inf
+            assert _brute_profile(nll, [[0.5], [0.2], [0.9], [0.05]]) == pytest.approx(cut, abs=1e-6)
+        assert res.lower < res.estimate < res.upper
+
+
+def test_gpd_sfall_not_truncated_at_plot_edge():
+    f = gpd(load_dataset("danish"), threshold=10)
+    legacy = gpd_sfall(gpd(load_dataset("danish"), threshold=10, legacy=True), 0.999, legacy=True)
+    assert legacy.upper == pytest.approx(max(f.data) * 1.5, rel=0.01)  # evir: stuck at plotmax
+    res = gpd_sfall(f, 0.999)
+    assert res.upper > 2 * legacy.upper  # B6: the real interval is much wider
+    excess = f.data - f.threshold
+    a = (1 / (1 - f.p_less_thresh)) * 0.001
+    cut = -f.nllh_final - stats.chi2.ppf(0.95, 1) / 2
+
+    def nll(t):
+        if t[0] >= 1:
+            return math.inf
+        g1 = (a ** (-t[0]) - 1) / t[0] + 1
+        return _gpd_nll((t[0], (1 - t[0]) * (res.upper - f.threshold) / g1), excess)
+    assert _brute_profile(nll, [[0.5], [0.7], [0.9], [0.3]]) == pytest.approx(cut, abs=1e-6)
+    with pytest.raises(ValueError, match="infinite"):
+        gpd_sfall(f.__class__(**{**f.__dict__, "par_ests": f.par_ests * [0 + 2.4, 1]}), 0.99)
+
+
+def test_wald_is_correct_delta_method():
+    f = gpd(load_dataset("danish"), threshold=10)
+    lam = 1 / (1 - f.p_less_thresh)
+    for p in (0.99, 0.999):
+        a = lam * (1 - p)
+        q = lambda th: f.threshold + th[1] * (a ** (-th[0]) - 1) / th[0]
+        th0, eps = f.par_ests.to_numpy(), 1e-6
+        grad = np.array([(q(th0 + d) - q(th0 - d)) / (2 * eps) for d in np.eye(2) * eps])
+        se = math.sqrt(grad @ f.varcov @ grad)
+        res = gpd_q(f, p, ci_type="wald")
+        assert res.se == pytest.approx(se, rel=1e-7)
+        legacy = gpd_q(f, p, ci_type="wald", legacy=True)
+        assert legacy.se > res.se  # evir's B1 inflates it here
+    # danish, p = 0.999: about 32% too wide (checked against R in PORT_PLAN)
+    assert legacy.se / res.se == pytest.approx(1.32, abs=0.03)
+
+
+def test_quant_fixed_matches_gpd_q_wald():
+    x = load_dataset("danish")
+    tab = quant(x, p=0.999, models=8, start=40, end=400)
+    for _, row in tab.iterrows():
+        f = gpd(x, nextremes=int(row["exceedances"]), information="expected")
+        r = gpd_q(f, 0.999, ci_type="wald")
+        assert row["qest"] == pytest.approx(r.estimate, rel=1e-12)
+        assert row["se"] == pytest.approx(r.se, rel=1e-10)
+
+
+def test_quant_uses_actual_exceedances():
+    x = load_dataset("danish")
+    tab = quant(x, p=0.999, models=30, start=15, end=500)
+    fits = [gpd(x, nextremes=int(k), information="expected") for k in tab["exceedances"]]
+    tied = [i for i, f in enumerate(fits) if f.n_exceed != tab["exceedances"][i]]
+    assert tied, "danish has ties at some of these thresholds"
+    leg = quant(x, p=0.999, models=30, start=15, end=500, legacy=True)
+    i = tied[0]
+    assert tab["qest"][i] != pytest.approx(leg["qest"][i], rel=1e-6)  # B14 changes them
+
+
+def test_shape_fixed_close_to_legacy():
+    x = load_dataset("danish")
+    a, b = shape(x, models=10), shape(x, models=10, legacy=True)
+    np.testing.assert_allclose(a["shape"], b["shape"], atol=5e-3)
+
+
+def test_rlevel_fixed_endpoints_and_b7():
+    x = load_dataset("nidd.annual")
+    f = gev(x)
+    res = rlevel_gev(f, 100)
+    legacy = rlevel_gev(gev(x, legacy=True), 100, legacy=True)
+    xi, s, mu = f.par_ests
+    yp = -math.log(1 - 0.01)
+    cut = -f.nllh_final - stats.chi2.ppf(0.95, 1) / 2
+    for z in (res.lower, res.upper):
+        nll = lambda t, z=z: (_gev_nll((t[0], t[1], z - t[1] * (yp ** (-t[0]) - 1) / t[0]),
+                                       x.to_numpy()) if t[1] > 0 else math.inf)
+        lp = _brute_profile(nll, [[xi, s], [0.1, 30], [0.5, 40], [0.8, 50], [1.0, 60]])
+        assert lp == pytest.approx(cut, abs=1e-5)
+    # evir's upper limit (816) is far inside the real interval (B7)
+    assert legacy.upper == pytest.approx(815.93, abs=0.01)
+    assert res.upper > 1900
+
+
+def test_rlevel_negative_levels_work():
+    x = load_dataset("bmw")  # gains: return levels are positive, but test a shift
+    f = gev(x - 1.0, block="semester")
+    res = rlevel_gev(f, 20)
+    assert res.lower < res.estimate < res.upper < 0
+
+
+def test_ci_result_unpacking():
+    f = gpd(load_dataset("danish"), threshold=10)
+    lo, est, hi = gpd_q(f, 0.99)
+    assert lo < est < hi
+    assert list(gpd_q(f, 0.99, ci_type="wald").as_series().index) == ["lower", "estimate", "se", "upper"]

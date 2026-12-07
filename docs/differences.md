@@ -117,6 +117,69 @@ The Hill estimator itself is evir's (Embrechts, Klüppelberg & Mikosch 1997,
 §6.4): `mean(log X_(1..k)) - log X_(k)`. Some texts use `X_(k+1)` instead;
 evip keeps evir's definition.
 
+### B1: Wald quantile intervals (`quant`, `gpd_q(ci_type = "wald")`)
+evir's delta-method variance for the quantile `u + beta g(a, xi)` uses
+`2 * covar * betavar * g * g'` as the cross term where `2 * covar * betahat *
+g * g'` belongs. Every Wald interval from `quant` and `gpd.q` is therefore
+wrong. On `danish` (u = 10, p = 0.999) evir's standard error is 33.78 against
+25.52 from the delta method (gradient' V gradient), about 32% too wide; for
+other data it can also be too narrow. evip uses the correct formula, written
+directly rather than after evir's division by the threshold (which also broke
+for thresholds ≤ 0). `legacy=True` reproduces evir.
+
+### B14: `quant` tail probability with ties
+evir uses the *requested* number of exceedances `k` in the tail probability
+`k/n`, but with ties at the threshold the fit uses more exceedances. evip uses
+the actual count (as `gpd_q` and `riskmeasures` already do), so `quant` agrees
+with `gpd_q(ci_type = "wald")` on the same fit. `legacy=True` reproduces evir.
+
+### B6: profile-likelihood intervals of `gpd_q` / `gpd_sfall`
+evir evaluates the profile on `like.num` points from the threshold to the
+right edge of the plot (`1.5 * max(data)` for `tailplot`) and reads the
+interval off a spline through them. So the interval is cut off at the plot
+edge, and its resolution is limited by the grid. Examples:
+
+| case | evir | evip |
+|---|---|---|
+| danish, u = 10, ES at 0.999 | 96.6 – **394.9** (= plot edge) | 96.6 – 1001.5 |
+| nidd.thresh, u = 70, ES at 0.99 | 272.4 – **458.6** (= plot edge) | 271.9 – 1089.9 |
+| nidd.thresh, u = 70, q at 0.99 | 218.2 – **458.6** (= plot edge) | 217.8 – 485.7 |
+| danish, u = 10, q at 0.999 | 64.66 – 188.92 | 63.17 – 189.10 |
+
+evip solves `lp(z) = max - chi2_1(conf)/2` for each endpoint (Brent's method,
+profile maximised to `reltol` 1e-12 with warm starts). The tests check the
+endpoints against an independent brute-force profile. `legacy=True`
+reproduces evir's grid, including its BFGS optimiser (R's `vmmin`, ported
+literally), `xmax` and `like_num`.
+
+The quantile is taken of the tail of the underlying distribution by default
+(`tail=True`, evir's `tailplot`); `tail=False` is the excess distribution
+(the first panel of evir's `plot.gpd`). evip computes these without a plot.
+
+### B7: `rlevel.gev` profile interval
+evir profiles the return level on the fixed grid `v * (0.5, …, 4.5)`, starts
+each profile optimisation from the same point `(xi, sigma) = (0.01,
+sqrt(6 var)/pi)` with R's default tolerance, and reads the interval off a
+spline. Some profile points end up far below the real profile. For the River
+Nidd annual maxima, 100-block return level:
+
+* evir: 280.1 – **815.9**
+* evip: 275.5 – 1925.3
+
+An independent brute-force profile (scipy, several starts) confirms that the
+profile likelihood stays above the 95% cut-off up to 1925.3, so evir's
+interval is far too short. The grid is also meaningless for `v ≤ 0`. evip
+solves for the endpoints exactly and allows any `conf` (evir: fixed at 95%).
+`legacy=True` reproduces evir.
+
+### Interval results
+`gpd_q`, `gpd_sfall` and `rlevel_gev` return a `CIResult` (`estimate`,
+`lower`, `upper`, `conf`, `method`, `se` for Wald, `max_loglik`, and the
+evaluated `profile` points for plotting). It unpacks as
+`lower, estimate, upper` and `as_series()` gives evir's named vector.
+`shape` and `quant` return DataFrames (evir: a matrix, returned invisibly
+after plotting).
+
 ### Other API differences (no numerical change)
 
 * `rgev`, `rgpd` take `random_state` (seed or `numpy.random.Generator`).
@@ -136,4 +199,4 @@ evip keeps evir's definition.
   parameter name.
 
 ## Planned
-B1 (Wald quantile CI cross term), B6, B7: see `PORT_PLAN.md` §3.
+Phase 5+: `pot`, `gpdbiv`, plotting. See `PORT_PLAN.md`.
