@@ -1,0 +1,79 @@
+{
+  "bmw": {
+    "file": "bmw.csv",
+    "n": 6146,
+    "has_dates": true,
+    "first_date": "1973-01-02",
+    "last_date": "1996-07-23",
+    "sum": 2.0940500986060764,
+    "sha256_values": "fab46147b57d6dfca3356f4ed04080df7b9663f20eda6fef07fe10b366845ba2",
+    "description": "Daily log returns on BMW share price, 1973-01-02 to 1996-07-23.",
+    "source": "evir 1.7-4 (CRAN), data/bmw.rda"
+  },
+  "danish": {
+    "file": "danish.csv",
+    "n": 2167,
+    "has_dates": true,
+    "first_date": "1980-01-03",
+    "last_date": "1990-12-31",
+    "sum": 7335.486380366354,
+    "sha256_values": "efecd164f26c50210dddbb737dc63779e30e49c6c8f387de63c1c7cd4a005717",
+    "description": "Large Danish fire insurance claims (million DKK), 1980-01-03 to 1990-12-31. Supplied by Mette Rytgaard of Copenhagen Re.",
+    "source": "evir 1.7-4 (CRAN), data/danish.rda"
+  },
+  "nidd.annual": {
+    "file": "nidd.annual.csv",
+    "n": 35,
+    "has_dates": false,
+    "first_date": null,
+    "last_date": null,
+    "sum": 4783.41,
+    "sha256_values": "c1d673634c2f520dbd30972ab7272e2cc11137898faa0e1346bc8957d5392164",
+    "description": "Annual maximal levels of the River Nidd, Yorkshire.",
+    "source": "evir 1.7-4 (CRAN), data/nidd.annual.rda"
+  },
+  "nidd.thresh": {
+    "file": "nidd.thresh.csv",
+    "n": 154,
+    "has_dates": false,
+    "first_date": null,
+    "last_date": null,
+    "sum": 15071.66,
+    "sha256_values": "b32e619aeb650c4e7088caff3eadde7a532e54c17388f09e7b248c587e1803c4",
+    "description": "High levels of the River Nidd, Yorkshire, above a threshold of 65.",
+    "source": "evir 1.7-4 (CRAN), data/nidd.thresh.rda"
+  },
+  "siemens": {
+    "file": "siemens.csv",
+    "n": 6146,
+    "has_dates": true,
+    "first_date": "1973-01-02",
+    "last_date": "1996-07-23",
+    "sum": 1.309477818213912,
+    "sha256_values": "fb817b7173c1aaf27433a246a7e5b799b3462138c854237dfcdbd0763d021ed4",
+    "description": "Daily log returns on Siemens share price, 1973-01-02 to 1996-07-23.",
+    "source": "evir 1.7-4 (CRAN), data/siemens.rda"
+  },
+  "sp.raw": {
+    "file": "sp.raw.csv",
+    "n": 8415,
+    "has_dates": true,
+    "first_date": "1960-01-04",
+    "last_date": "1993-06-11",
+    "sum": 1279177.1,
+    "sha256_values": "c5401b3b9f3b73e7937fb2ff01b4ee4fc74c56304684c7e063efb9da3c7bd721",
+    "description": "Daily closing values of the S&P index, 1960-01-04 to 1993-06-11.",
+    "source": "evir 1.7-4 (CRAN), data/sp.raw.rda"
+  },
+  "spto87": {
+    "file": "spto87.csv",
+    "n": 6985,
+    "has_dates": true,
+    "first_date": "1960-01-05",
+    "last_date": "1987-10-16",
+    "sum": 177.70413891042537,
+    "sha256_values": "f849e2a9cf53a7d3d285dc536ba05b39881fa3d8953fc09b1e96cd7ce5d7c61c",
+    "description": "Daily log returns on the S&P index, 1960-01-05 to 1987-10-16.",
+    "source": "evir 1.7-4 (CRAN), data/spto87.rda"
+  }
+}

@@ -1,0 +1,46 @@
+# evip
+
+A Python port of the R package **evir** (*Extreme Values in R*, v1.7-4).
+evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
+later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
+
+Status: **early work**, following [`PORT_PLAN.md`](PORT_PLAN.md). Done so far:
+datasets, the GEV/GPD distributions, `findthresh` and `decluster`.
+
+Known evir bugs are fixed by default; functions whose numbers differ from evir
+accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
+
+```python
+from evip import load_dataset, list_datasets
+danish = load_dataset("danish")   # pandas Series, DatetimeIndex "date"
+
+from evip import pgpd, qgev, findthresh, decluster
+u = findthresh(danish, 100)                 # threshold with ~100 exceedances
+clusters = decluster(danish[danish > u], run=5)   # runs declustering, gaps in days
+qgev(0.99, xi=0.0, mu=10, sigma=2)          # xi = 0 (Gumbel) works
+```
+
+| dataset | n | dates | content |
+|---|---|---|---|
+| `bmw` | 6146 | 1973-01-02 – 1996-07-23 | BMW daily log returns |
+| `danish` | 2167 | 1980-01-03 – 1990-12-31 | Danish fire insurance losses |
+| `nidd.annual` | 35 | – | River Nidd annual maxima |
+| `nidd.thresh` | 154 | – | River Nidd levels above 65 |
+| `siemens` | 6146 | 1973-01-02 – 1996-07-23 | Siemens daily log returns |
+| `sp.raw` | 8415 | 1960-01-04 – 1993-06-11 | S&P 500 daily closes |
+| `spto87` | 6985 | 1960-01-05 – 1987-10-16 | S&P 500 daily log returns |
+
+## Development
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest
+```
+
+Reference outputs come from R itself: `tests/reference/generate_reference.R`
+(needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,
+which are committed, so the tests need no R.
+
+The datasets were produced by `scripts/convert_datasets.py` from evir's
+`data/*.rda`, and the tests check them bit-for-bit against a dump made by R
+itself (`tests/reference/dump_datasets.R`).
