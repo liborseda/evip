@@ -1,0 +1,348 @@
+# Code review of evip
+
+Reviewed at commit `f601ebe` (`main`, 2026-12-08): every file in `src/evip`
+(3,371 lines), plus a skim of tests, scripts, docs and packaging. The review
+changed no source code. The one edit made along the way is the `CLAUDE.md`
+correction described in P1-1 (its own commit).
+
+## Verdict
+
+The numerical core is in good shape. The R ports are literal, legacy results
+match R to about 1e-12, the defaults are cross-checked by brute force, the
+wheel ships the data and the licence, and the README example runs and prints
+the numbers it quotes. The code is **not badly bloated**: most of what looks
+duplicated (the `_legacy` likelihood twins, the literal `nmmin`/`vmmin`) is
+deliberate (see "Looks like bloat, but keep" at the end). The weaknesses are
+elsewhere:
+
+1. **Input validation.** Bad or degenerate input gives `ZeroDivisionError`,
+   `TypeError: ... 'complex' ...`, "function cannot be evaluated at initial
+   parameters", or a "fit" with sigma = 1e-14 that reports success
+   (P1-3, P1-4).
+2. **Two API traps**: `converged` (0 means success) and the `evip.pot` name
+   clash (P1-2, P2-1).
+3. **Copy-paste in the interval and optimiser code**, which invites drift
+   (P2-2 to P2-4).
+4. **Stale text** left over from the phased build (P2-6).
+5. **Test hygiene and no CI** (P2-7, P2-8).
+
+## How to read this
+
+- *verified*: I ran it (test suite: 105 passed; R 4.3.3; a wheel build; ruff;
+  about 100 edge-case calls).
+- *read*: from reading the code only; treat it as a lead, not a fact.
+- Effort: **S** under an hour, **M** a few hours, **L** a day or more.
+- Line numbers refer to `f601ebe` and will drift.
+
+---
+
+## P1: fix first (misleading API, silent wrong results, false statements)
+
+### P1-1 `CLAUDE.md` promises a laptop auto-pull that was never set up (verified, S)
+
+`CLAUDE.md` ("Conventions") said the laptop "pulls by itself via a systemd user
+timer (`evip-pull.timer`) every 10 min" and told later sessions to promise the
+user that. No such timer was ever created or described to the user: in the whole
+session transcript `evip-pull` and `systemd` first appear in the write of
+`CLAUDE.md` itself. The user finding the notebooks missing on the laptop fits
+that. Remote Control lists the laptop's `evip` folder as `not_available`, so
+cloud sessions cannot pull there either.
+
+Fix (done, separate commit): `CLAUDE.md` now says the laptop does not sync by
+itself and that each push must be followed by telling the user to run
+`git pull`. To really get "keep my laptop in sync", the user installs the timer
+once: Appendix A (untested on Omarchy).
+
+### P1-2 `converged` holds R's convergence code, so 0 means success (verified, S)
+
+`GPDFit.converged` (`pot.py:40`), `GEVFit` (`bmax.py:40`), `POTFit`
+(`potpp.py:47`), `GPDBivFit` (`bvpot.py:57`) store `optim(...)$convergence`
+unchanged. A successful fit has `converged == 0`, so `if fit.converged:` is true
+exactly when the optimiser failed. It is also `None` for PWM fits. evir uses the
+same name for the same code, which is why it was kept, but in Python the name
+reads as a boolean.
+
+Fix: store `convergence: int | None` (R's code) and add a read-only
+`converged` property returning `bool` (`True` for code 0, `None` when no
+optimiser ran). Update the four `summary()` strings, `tests/test_fits.py:76`
+(compares with R's code) and the notes in `docs/differences.md`.
+
+### P1-3 Time-based functions silently assume a sorted index (verified, S)
+
+`pot` (`potpp.py`) and `decluster` (`utils.py`) take span and gaps from
+consecutive index values (`time_gaps` is a plain `diff`), so a shuffled Series
+gives different numbers without a message. Same data, `pot(s, threshold=2.0)`
+vs `pot(s.sample(frac=1), threshold=2.0)`: sigma 0.773 vs 0.805 and mu 0.320 vs
+0.663 (xi and beta unchanged). `decluster` on a shuffled exceedance series keeps
+a different set of cluster maxima. evir's time series are ordered by
+construction; pandas Series are not.
+
+Fix: one helper (next to `as_series`) that either raises
+`ValueError("index must be sorted in increasing order")` or calls
+`sort_index()` with a documented note. Pick one rule, use it in both, add a
+shuffled-input test.
+
+### P1-4 Bad input gives cryptic exceptions or degenerate "fits" (verified, M)
+
+Observed with default settings, on simulated data:
+
+| Call | Result today | Better |
+|---|---|---|
+| `gev(x, block=n)` (one maximum) | `ZeroDivisionError` | `ValueError`: need at least k blocks |
+| `gev(x, block=len(x)+80)` | `ZeroDivisionError` | same |
+| `gev(x[:30], block=10)` (3 maxima) | 3 of 5 seeds: sigma ~ 1e-14, xi up to 14, `converged == 0`, NaN SEs; other seeds: SE(xi) ~ 1.7 and no warning | refuse below a documented minimum, or warn |
+| `gev` with a NaN maximum, or constant data | `ValueError: function cannot be evaluated at initial parameters` | name the cause |
+| `gpd(x, nextremes=2)` | same cryptic message | "need at least N exceedances" |
+| `pot(s, threshold=above max)`, or 1 exceedance | `ZeroDivisionError` | `ValueError` |
+| `rlevel_gev(fit, k_blocks=0)` | `ZeroDivisionError` | validate `k_blocks > 1` |
+| `rlevel_gev(fit, k_blocks=-5)` | `TypeError: '<=' not supported between instances of 'complex' and 'float'` | same |
+| `rlevel_gev(fit, k_blocks=1)` | `ValueError: math domain error` | same |
+| `rlevel_gev(fit, conf=1.5)` | `OverflowError` | validate `0 < conf < 1` |
+| `rlevel_gev(fit, conf=0)` | `ValueError: f(a) and f(b) must have different signs` | same |
+| `riskmeasures(fit, 1.5)` or `nan` | a row of NaN, silently | validate `0 < p < 1` |
+| `riskmeasures(fit, 1.0)` | `inf` plus a leaked numpy "divide by zero in power" warning | `ValueError` |
+
+Also: NaN handling is accidental. `gpd`, `pot`, `hill`, `emplot`, `meplot`,
+`qplot`, `records` drop NaN (inherited from R's `sort()`), `gpdbiv` drops NaN
+pairs (documented, B16), while `block_maxima` and `exindex` propagate NaN with a
+numpy `RuntimeWarning` and `gev` then fails as above.
+
+Fix: a small `_validate.py` (`check_prob`, `check_conf`, `check_min_obs`,
+`clean_series`) used at every public entry point; one sentence in
+`docs/differences.md` stating the NaN rule; a parametrised `pytest.raises` test
+per row of the table. This is the most valuable item in the list.
+
+---
+
+## P2: should fix (duplication, API shape, tests, packaging)
+
+### P2-1 `evip.pot` is both a module and a function (verified, S)
+
+`import evip.pot as m` returns the **function** (the `potpp.pot` re-export),
+while `sys.modules["evip.pot"]` and `from evip.pot import gpd` use the
+**module** `pot.py` (GPD fits, `shape`, `quant`, `gpd_q`, `gpd_sfall`). It works
+only because `__init__.py` imports `potpp` last, guarded by a test. Rename the
+module (`pot.py` to `tails.py`, say) while the project is at 0.0.1 and module
+paths are not yet anyone's API.
+
+### P2-2 Three copies of the profile-likelihood interval tail (read, M)
+
+`gpd_q` (`pot.py:401-475`), `gpd_sfall` (`pot.py:479-525`) and `rlevel_gev`
+(`bmax.py:224-285`) end with the same steps: build a `Profile`, compute `lmax`,
+pick a bracketing scale (SE from `_quantile_se`, else `0.1 * |est - u|`), call
+`root_interval`, call the display-grid loop (`_display_grid` / `bmax.py:283`),
+wrap in `CIResult(..., profile=prof.frame())`. Only the `nll_given` closure and
+the fallback starts differ. Note the quantile's SE is used as the scale for the
+expected shortfall too, which works but is off-label. Fix: one
+`_profile_ci(...)` in `_profile.py`; about 35 lines fewer and one place to
+change the bracketing heuristic. The `legacy` branches stay separate.
+
+### P2-3 Two different functions called `_rpow` (verified, S)
+
+`distributions.py:33` is the array version (adds `+ 0.0` so `-0.0` behaves as in
+R); `pot.py:327` is a scalar `math.pow` wrapper (overflow gives `inf`, domain
+error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
+`_rcompat` with distinct names (`r_pow`, `r_pow_scalar`).
+
+### P2-4 Optimiser plumbing is written twice (read, M)
+
+- Restart loops: `minimize_nll` (`_optim.py:175`: up to 5 restarts, reltol 1e-13)
+  and `Profile.__call__` (`_profile.py:75-119`: 3 restarts, reltol 1e-12,
+  `maxit=5000`, a different acceptance rule). One
+  `nm_restarts(fn, start, reltol, maxit, restarts)` in `_optim` would do.
+- Numerical gradient: `_rcompat._num_grad` (`:79`) and `_optim._fmingr`
+  (`:220`) are two copies of R's central difference.
+- `Profile` and `root_interval` never look at `res.convergence`: a profile
+  point where Nelder-Mead hit `maxit` is accepted silently, and the interval
+  endpoints are read from those points. Count non-converged points and warn.
+
+### P2-5 Ill-conditioned Hessians are accepted without comment (verified, S)
+
+`invert_hessian` (`_optim.py:199`) reacts only to an exactly singular matrix.
+An ill-conditioned one inverts "successfully" and yields huge SEs (the 3-block
+`gev` case in P1-4). Its annotation says `-> np.ndarray` but it returns `None`
+for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
+
+### P2-6 Stale text from the phased build (verified, S)
+
+- "phase N" in code: `bvpot.py:16`, `pot.py:4`, `potpp.py:3`, `eda.py:4`,
+  `bmax.py:3`, `utils.py:79`. In docs: `docs/differences.md:59,105,209,285` and
+  the closing "Planned: Phase 8: guides" (`:296`); the plots and guides exist.
+- `README.md` "Status: early work ... Done so far:" lists a subset; everything
+  in `PORT_PLAN.md` section 4 is done (no mention of `gpdbiv`, plots, notebooks).
+- `PORT_PLAN.md`: the B2 row still says "likelihoods in phase 2"; the bug table
+  is out of order (B11 after B17); the whole file is now historical, so add a
+  banner pointing to README / CLAUDE.md / `docs/differences.md`.
+- `docs/differences.md` says `gpd` "raises `ValueError` with fewer than 2
+  exceedances"; exactly 2 fails with the cryptic message of P1-4. The message
+  itself reads "only 1 exceedances".
+- `pyproject.toml` `version = "0.0.1"` although all phases are complete.
+
+### P2-7 Test hygiene (verified unless marked, S to M)
+
+- Blanket `filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")` as
+  `pytestmark` in `test_bvpot.py:13`, `test_fits.py:23`, `test_phase4.py:15`,
+  `test_pot.py:12`, `test_plot.py:18`. This hides the warnings the library
+  raises on purpose (failed Hessian, `p <= p_less_thresh`) and lets any new
+  unexpected warning pass. Use `-W error` globally, `pytest.warns` where a
+  warning is the point, and targeted ignores elsewhere.
+- Missing fixtures skip instead of failing (`conftest.py:26`,
+  `test_bvpot.py:34`, `test_datasets.py:52`). A deleted JSON turns the suite
+  green by skipping. Fail when `tests/reference/fixtures/` exists but the named
+  file does not.
+- `tests/test_phase4.py` is named after a build phase (it covers `shape`,
+  `quant`, `gpd_q`, `gpd_sfall`, `rlevel_gev`): rename to `test_profile_ci.py`.
+- No test exercises an error path (P1-4); add them with the validation.
+- Legacy `gpdbiv` exactness relies on 80-bit `long double`
+  (`bvpot.py:195-200`, `_LONG_DOUBLE`). On platforms where `np.longdouble` is
+  64-bit (Windows, macOS arm64) the tests assert exactness unconditionally
+  (*read*, unverified there). Mark them `skipif(not _LONG_DOUBLE)` or loosen.
+- `tests/test_bvpot.py:29` has an unused `request` argument.
+
+### P2-8 No CI; declared minimum versions are untested (verified, S)
+
+There is no `.github/`. `pyproject.toml` declares Python 3.10, numpy 1.24,
+scipy 1.10, pandas 2.0, matplotlib 3.7, but only Python 3.13 with current
+packages ever runs. Add a GitHub Actions matrix (3.10 and 3.13; lowest-direct
+and latest), running `pytest -W error`, `ruff check` and a wheel build.
+
+### P2-9 Notebooks: repo growth and number drift (read, S to L)
+
+`notebooks/` is 1.5 MB, mostly embedded PNG outputs, regenerated wholesale by
+`scripts/build_notebooks.py` (925 lines, the largest Python file in the repo,
+with cells as Python string literals). Every rebuild adds up to 1.5 MB of
+poorly compressible blobs to git history (`.git` is 3.8 MB today). The numbers quoted in markdown cells are
+typed by hand (`CLAUDE.md` says so), so they can drift. Options: a smoke test
+that executes the notebooks (nbclient is already in the `docs` extra; **S**),
+fill quoted numbers from computed values instead of typing them (**L**), commit
+executed outputs only at releases (**S**).
+
+### P2-10 Packaging polish (verified, S)
+
+The wheel is fine: 26 files, 916 KiB, CSVs, `manifest.json` and the licence
+included. Missing: `py.typed` (the code is annotated), `[project.urls]`,
+classifiers, sdist rules (the default sdist pulls in `notebooks/` 1.5 MB and
+`tests/reference/fixtures` 1.6 MB; decide whether that is wanted), a `NOTICE`
+crediting the evir authors (the package docstring and README already do; this
+is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
+`rdata`, which only `scripts/convert_datasets.py` needs.
+
+---
+
+## P3: nits (each S)
+
+1. `_rcompat.spline` default `n` (`_rcompat.py:199-204`): verified against
+   R 4.3.3, which evaluates `3 * length(x)` *after* collapsing ties (6 x values
+   with one duplicate give 15 points); evip gives 18, and the docstring says
+   "as in R". Every caller passes `n=200`, so nothing is affected today. Fix the
+   default or make `n` required.
+2. `_rcompat._lowest(..., w, ...)` (`:221`): `w` is never used. `__all__`
+   (`:16`) leaves out `lowess` and `acf`, both used by `plot.py`.
+3. `pot.py:17` unused import `chi2_cut`; `pot.py:269` unused unpacked `x`;
+   `_legacy_profile_grid` imports `vmmin` inside the function (`:368`, no
+   circular import exists) and discards `sx, sy` (`:379`).
+4. Assigned lambdas: `eda.py:162` (`pad`), `pot.py:238-239` (`gfunc`, `gderiv`).
+5. `pot._quantile_se` last line (`:233`) is a long conditional that equals
+   `np.sqrt(np.where(var >= 0, var, np.nan))`. `_g_deriv` (`:216`) uses the
+   naive `(a**-xi - 1)/xi` while `_g` uses `expm1`; harmless above |xi| ~ 1e-6.
+6. `riskmeasures` (`pot.py:180-203`) re-implements the quantile with the naive
+   formula instead of the `_g(a, xi)` helper defined just below it (`:207`), and its
+   `np.errstate(divide="ignore")` (`:201`) wraps the shortfall line, not the
+   `a ** (-xi)` that warns at `p = 1`.
+7. `CIResult` (`_profile.py:46-55`): `as_series` builds its dict twice;
+   `__iter__` yields (lower, estimate, upper) while the fields are (estimate,
+   lower, upper). Deliberate (evir's `c(lower, estimate, upper)`), but say so in
+   the class docstring.
+8. `POTFit.plot` docstring (`potpp.py:73`) says "See `evip.plot.plot_pot`"
+   twice.
+9. `plot_rlevel_gev` (`plot.py:438-474`): the `isinstance(d, pd.Series)` branch
+   (`:466`) is dead, because `GEVFit.data` is always an `ndarray`
+   (`bmax.py:35`). The 0.9999 cut-off is a literal in `plot.py` and in
+   `bmax.py` (`keep_conf=0.9999`); name it once.
+10. `plot._top_threshold_axis` (*read*): `FixedLocator(ax.get_xticks())` freezes
+    the top-axis ticks when the plot is drawn; after zoom or pan in an
+    interactive backend the labels no longer match. Use
+    `secondary_xaxis("top", functions=(fwd, inv))`.
+11. `hill(start > end)` is accepted and returns a reversed range (verified:
+    `hill(x[:50], start=100)` returns 51 rows). Validate `start <= end`.
+12. `block_maxima` and `findthresh` lack return annotations; run a type checker
+    in CI together with `py.typed`.
+13. `distributions._rng` (`:39`) is a one-line wrapper around
+    `np.random.default_rng`; inline it.
+14. Closures over loop variables (ruff B023) at `bmax.py:252`, `pot.py:376`,
+    `tests/test_distributions.py:88`, `tests/test_phase4.py:101,132` are called
+    immediately, so they are harmless; bind with default arguments to stay safe
+    under refactoring.
+15. `scripts/make_gallery.py:7` uses `from evip import *`.
+16. Lint noise: `ruff check --select F,E,W,B,C4,SIM,UP,ARG,PLW,RUF` gives 161
+    findings, 75 of them ambiguous-Unicode (the xi, en dash and multiplication
+    signs in docstrings are deliberate). With a small `[tool.ruff]` config
+    (ignore RUF001-003, E501) the rest becomes actionable.
+
+---
+
+## Looks like bloat, but keep
+
+- `_gev_nll_legacy`, `_gumbel_nll_legacy`, `_gpd_nll_legacy`, `_pp_nll_legacy`,
+  `_bv_nll_legacy` next to their vectorised twins. Legacy needs scalar `math`
+  and `fsum` / long-double accumulation to match R bit for bit; merging them
+  would break the 1e-12 parity.
+- The literal ports `nmmin`, `vmmin`, `optimhess`, fmm `spline`, `lowess`,
+  `acf` (about 700 lines): they are why `legacy=True` reproduces R.
+- The parallel `legacy` branches of `gpd_q`, `gpd_sfall` and `rlevel_gev`:
+  evir's grid-plus-spline interval is genuinely different from exact
+  root-finding (B6, B7).
+- `src/evip/data/*.csv` next to `tests/reference/datasets/*.csv`: the second set
+  is the independent R dump used as ground truth.
+- `docs/differences.md`: long, but it is the contract for the fix-by-default
+  policy.
+
+## Suggested order of work
+
+1. P1-2, P1-3, P1-4 with their tests (one change, S to M). P1-1 is done.
+2. P2-1, the module rename, before any release (S).
+3. P2-6 text sweep and P3 items 1 to 4 (one cleanup change, S).
+4. P2-7 strict warnings and fixtures, then P2-8 CI (S to M).
+5. P2-2 to P2-4 de-duplication (M), once the tests are strict.
+6. P2-9 and P2-10, notebooks and packaging (S to L).
+
+## Not covered
+
+No tests on Windows, macOS or ARM; no run with the declared minimum
+dependency versions; `scripts/build_notebooks.py` and the notebooks were not
+re-read line by line or re-executed in this pass; no type checker was run;
+`tests/reference/generate_reference.R` was not audited.
+
+---
+
+## Appendix A: laptop sync, one-time setup (untested on Omarchy)
+
+Run on the laptop. It fast-forwards `~/code/evip` every 10 minutes and fails
+loudly (see `journalctl --user -u evip-pull`) if the clone has diverged.
+
+```bash
+mkdir -p ~/.config/systemd/user
+cat > ~/.config/systemd/user/evip-pull.service <<'UNIT'
+[Unit]
+Description=Fast-forward ~/code/evip from GitHub
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/code/evip
+ExecStart=/usr/bin/git pull --ff-only --quiet
+UNIT
+cat > ~/.config/systemd/user/evip-pull.timer <<'UNIT'
+[Unit]
+Description=Pull evip every 10 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now evip-pull.timer
+systemctl --user list-timers evip-pull.timer
+```
