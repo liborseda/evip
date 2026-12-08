@@ -107,10 +107,10 @@ def _gev_nll(theta, x):
 def _gev_nll_legacy(theta, x):
     # evir's code, with R's scalar maths (libm pow/log, exactly rounded sum)
     xi, sigma, mu = (float(t) for t in theta)
-    y = [1 + (xi * (t - mu)) / sigma for t in x]
-    if sigma < 0 or min(y) < 0:
-        return 1e6
     try:
+        y = [1 + (xi * (t - mu)) / sigma for t in x]
+        if sigma < 0 or min(y) < 0:
+            return 1e6
         term1 = len(y) * math.log(sigma)
         term2 = math.fsum((1 + 1 / xi) * math.log(v) for v in y)
         term3 = math.fsum(math.pow(v, -1 / xi) for v in y)
@@ -184,22 +184,14 @@ _RL_GRID = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.25, 1.5, 1.75, 2
             2.25, 2.5, 2.75, 3, 3.25, 3.5, 4.5)
 
 
-def _rl_pll_legacy(theta, tmp, pp, rli):
-    th1, th2 = float(theta[0]), float(theta[1])
+def _rl_pll_legacy(theta, x, pp, rl):
+    # evir's profile likelihood: the GEV likelihood with mu given by the return level
+    xi, sigma = float(theta[0]), float(theta[1])
     try:
-        mu = rli + (th2 * (1 - math.pow(-math.log(1 - pp), -th1))) / th1
-        y = [1 + (th1 * (t - mu)) / th2 for t in tmp]
+        mu = rl + (sigma * (1 - math.pow(-math.log(1 - pp), -xi))) / xi
     except (ValueError, ZeroDivisionError, OverflowError):
         return math.nan
-    if th2 < 0 or min(y) < 0:
-        return 1e6
-    try:
-        term1 = len(y) * math.log(th2)
-        term2 = math.fsum((1 + 1 / th1) * math.log(v) for v in y)
-        term3 = math.fsum(math.pow(v, -1 / th1) for v in y)
-    except (ValueError, ZeroDivisionError, OverflowError):
-        return math.nan
-    return term1 + term2 + term3
+    return _gev_nll_legacy((xi, sigma, mu), x)
 
 
 def _return_level(xi, mu, sigma, pp):

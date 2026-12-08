@@ -140,11 +140,9 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
             two = (2 * (1 + xi) * beta ** 2) / nu
             cov = -((1 + xi) * beta) / nu
             varcov = np.array([[one, cov], [cov, two]])
-    else:
+    else:  # probability-weighted moments (Hosking & Wallis)
         a0 = xbar
-        gamma, delta = -0.35, 0.0
-        pvec = (np.arange(1, nu + 1) + gamma) / (nu + delta)
-        a1 = r_mean(np.sort(excess) * (1 - pvec))
+        a1 = r_mean(np.sort(excess) * (1 - (np.arange(1, nu + 1) - 0.35) / nu))
         xi = 2 - a0 / (a0 - 2 * a1)
         beta = (2 * a0 * a1) / (a0 - 2 * a1)
         par = np.array([xi, beta])
@@ -310,34 +308,24 @@ def quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: int = 5
 
 
 # ============================================================== gpd_q / gpd_sfall
-def _pll_q_legacy(theta, tmp, a, u, xpi):
+# evir's profile likelihoods: the GPD likelihood with beta given by xi and the
+# quantile (or shortfall) xpi
+def _pll_q_legacy(theta, excess, a, u, xpi):
     th = float(theta[0])
     try:
         beta = (th * (xpi - u)) / (r_pow(a, -th) - 1)
     except ZeroDivisionError:
         return math.nan
-    if beta <= 0 or (th <= 0 and max(tmp) > -beta / th):
-        return 1e6
-    try:
-        y = [math.log(1 + (th * t) / beta) / th for t in tmp]
-    except (ValueError, ZeroDivisionError):
-        return math.nan
-    return len(y) * math.log(beta) + (1 + th) * math.fsum(y)
+    return _gpd_nll_legacy((th, beta), excess)
 
 
-def _pll_s_legacy(theta, tmp, a, u, xpi):
+def _pll_s_legacy(theta, excess, a, u, xpi):
     th = float(theta[0])
     try:
         beta = ((1 - th) * (xpi - u)) / (((r_pow(a, -th) - 1) / th) + 1)
     except ZeroDivisionError:
         return math.nan
-    if beta <= 0 or (th <= 0 and max(tmp) > -beta / th):
-        return 1e6
-    try:
-        y = [math.log(1 + (th * t) / beta) / th for t in tmp]
-    except (ValueError, ZeroDivisionError):
-        return math.nan
-    return len(y) * math.log(beta) + (1 + th) * math.fsum(y)
+    return _gpd_nll_legacy((th, beta), excess)
 
 
 def _legacy_ci(pll, fit, a, est, xmax, extend, conf, like_num) -> CIResult:
