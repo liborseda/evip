@@ -150,3 +150,23 @@ def root_interval(lp: Callable[[float], float], est: float, lmax: float, conf: f
         return direction * math.inf
 
     return side(-1, lower_limit), side(+1, upper_limit)
+
+
+def bracket_scale(se: float, fallback: float) -> float:
+    """Step size for bracketing the interval endpoints: the delta-method
+    standard error if it is usable, else ``fallback``."""
+    return se if math.isfinite(se) and se > 0 else fallback
+
+
+def profile_ci(prof: Profile, est: float, lmax: float, conf: float, scale: float, *,
+               lower_limit: float = -math.inf, display_points=()) -> CIResult:
+    """Profile-likelihood interval with exactly solved endpoints, as a ``CIResult``.
+
+    ``display_points`` are further values of the parameter at which the profile
+    is evaluated (after the endpoints are found), so that ``CIResult.profile``
+    covers the range that evir's plots show; they do not affect the interval.
+    """
+    lower, upper = root_interval(prof, est, lmax, conf, scale, lower_limit=lower_limit)
+    for z in display_points:
+        prof(float(z))
+    return CIResult(est, lower, upper, conf, "likelihood", max_loglik=lmax, profile=prof.frame())
