@@ -32,7 +32,7 @@ from ._optim import (
     ses_from,
     vmmin,
 )
-from ._rcompat import r_pow, r_sum
+from ._rcompat import r_log, r_pow, r_sum
 from ._validate import warn
 from .tails import GPDFit, gpd
 
@@ -70,16 +70,16 @@ class GPDBivFit(ConvergenceMixin):
 
     def dep_func(self, x, y, alpha=None):
         """The logistic exponent measure ``V(x, y)`` (evir ``dep.func``)."""
-        a = self.alpha if alpha is None else alpha
-        x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
-        return (x ** (-1 / a) + y ** (-1 / a)) ** a
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return _v(np.log(x), np.log(y), self.alpha if alpha is None else alpha)
 
     def summary(self) -> str:
         how = ("joint (global) fit" if self.global_fit
                else "dependence fitted with margins fixed at their GPD fits")
         lines = [f"Bivariate GPD, logistic dependence; {how}",
-                 f"margin 1: threshold {self.u1:g}, {self.ne1} exceedances (rate {self.lambda1:.6g})",
-                 f"margin 2: threshold {self.u2:g}, {self.ne2} exceedances (rate {self.lambda2:.6g})",
+                 *(f"margin {i}: threshold {u:g}, {ne} exceedances (rate {lam:.6g})"
+                   for i, u, ne, lam in ((1, self.u1, self.ne1, self.lambda1),
+                                         (2, self.u2, self.ne2, self.lambda2))),
                  f"joint exceedances: {int(np.sum(self.delta1))} of {self.n} observations",
                  f"{'':8s}{'estimate':>14s}{'std.err':>14s}",
                  f"{'alpha':8s}{self.alpha:14.6g}{self.alpha_se:14.6g}"]
@@ -92,8 +92,8 @@ class GPDBivFit(ConvergenceMixin):
         return "\n".join(lines)
 
     def plot(self, which: str = "survival", **kwargs):
-        """Draw a diagnostic plot ("data", "joint", "survival", "tail1" or "tail2"); needs matplotlib.
-        See :func:`evip.plot.plot_gpdbiv`."""
+        """Draw a diagnostic plot ("data", "joint", "survival", "tail1" or
+        "tail2"); needs matplotlib. See :func:`evip.plot.plot_gpdbiv`."""
         from .plot import plot_gpdbiv
         return plot_gpdbiv(self, which, **kwargs)
 
@@ -101,6 +101,12 @@ class GPDBivFit(ConvergenceMixin):
 
 
 # ------------------------------------------------------------------ likelihoods
+def _v(lx, ly, alpha):
+    """``V(x, y) = (x^(−1/α) + y^(−1/α))^α`` from ``log x`` and ``log y``, on the
+    log scale: the powers underflow for small α (strong dependence; B21)."""
+    return np.exp(alpha * np.logaddexp(-lx / alpha, -ly / alpha))
+
+
 def _log_z(y, u, lam, xi, sigma):
     """log of the Fréchet margin ``z = 1/(λ (1 + ξ(y−u)/σ)^(−1/ξ))``, censored
     at ``u``; ξ = 0 is the exponential limit. NaN outside the support."""
@@ -141,7 +147,7 @@ def _bv_nll(alpha, m, d):
     t3 = lk1[~j1] + log_v1(lz1[~j1], lc2)
     t2 = lk2[~j2] + log_v1(lz2[~j2], lc1)
     t1 = lk1[j1] + lk2[j2] + log_v12(lz1[j1], lz2[j2])
-    v0 = math.exp(a * float(np.logaddexp(-lc1 / a, -lc2 / a)))
+    v0 = float(_v(lc1, lc2, a))
     if v0 >= 1:
         return math.inf
     t4 = d["n00"] * math.log1p(-v0)
@@ -149,54 +155,45 @@ def _bv_nll(alpha, m, d):
 
 
 def _bv_nll_legacy(alpha, m, d):
-    """evir's ``negloglik``, literally, with scalar arithmetic as R does it."""
+    """evir's ``negloglik`` in R's scalar arithmetic: each observation's four
+    terms, three of them multiplied by 0 (NaN if not finite), summed in data
+    order. All censored observations have the same terms."""
     xi1, s1, xi2, s2 = (float(v) for v in m)
     alpha = float(alpha)
     if alpha <= 0 or alpha >= 1 or s1 <= 0 or s2 <= 0:
         return 1e6
     l1, l2, u1, u2 = d["lambda1"], d["lambda2"], d["u1"], d["u2"]
     p = r_pow
+    c1, c2 = p(l1, -1), p(l2, -1)
 
     def Z(y, u, lam, xi, sig):
         return p(lam, -1) * p(1 + (xi * max(y - u, 0.0)) / sig, 1 / xi)
 
-    def K(y, u, lam, xi, sig):
-        return -p(lam, -xi) * p(sig, -1) * p(Z(y, u, lam, xi, sig), 1 - xi)
+    def K(z, lam, xi, sig):  # evir's Kfunc, given Zfunc's value z
+        return -p(lam, -xi) * p(sig, -1) * p(z, 1 - xi)
 
-    def V(x, y):
-        return p(p(x, -1 / alpha) + p(y, -1 / alpha), alpha)
+    def S(x, y):
+        return p(x, -1 / alpha) + p(y, -1 / alpha)
 
     def V1(x, y):
-        return -p(x, -(1 / alpha) - 1) * p(p(x, -1 / alpha) + p(y, -1 / alpha), alpha - 1)
+        return -p(x, -(1 / alpha) - 1) * p(S(x, y), alpha - 1)
 
     def V2(x, y):
-        return (-(alpha - 1) * p(alpha, -1) * p(x * y, -(1 / alpha) - 1)
-                * p(p(x, -1 / alpha) + p(y, -1 / alpha), alpha - 2))
+        return -(alpha - 1) * p(alpha, -1) * p(x * y, -(1 / alpha) - 1) * p(S(x, y), alpha - 2)
 
-    def log(v):
-        if v != v or v < 0:
-            return math.nan
-        return math.log(v) if v > 0 else -math.inf
+    t4 = r_log(1 - p(S(c1, c2), alpha))
+
+    def allterm(x, y, e1, e2):
+        z1, z2 = Z(x, u1, l1, xi1, s1), Z(y, u2, l2, xi2, s2)
+        k1, k2 = K(z1, l1, xi1, s1), K(z2, l2, xi2, s2)
+        return (e1 * e2 * r_log(k1 * k2 * V2(z1, z2)) + e2 * (1 - e1) * r_log(k2 * V1(z2, c1))
+                + e1 * (1 - e2) * r_log(k1 * V1(z1, c2)) + (1 - e1) * (1 - e2) * t4)
 
     try:
-        terms = []
-        for x, y, e1, e2 in d["exceed_rows"]:
-            if e1 and e2:
-                t = log(K(x, u1, l1, xi1, s1) * K(y, u2, l2, xi2, s2)
-                        * V2(Z(x, u1, l1, xi1, s1), Z(y, u2, l2, xi2, s2)))
-            elif e1:
-                t = log(K(x, u1, l1, xi1, s1) * V1(Z(x, u1, l1, xi1, s1), p(l2, -1)))
-            else:
-                t = log(K(y, u2, l2, xi2, s2) * V1(Z(y, u2, l2, xi2, s2), p(l1, -1)))
-            terms.append(t)
-        t4 = log(1 - V(p(l1, -1), p(l2, -1)))
-    except ZeroDivisionError:
+        arr = np.full(d["n"], allterm(u1, u2, 0, 0))
+        arr[d["exceed_idx"]] = [allterm(*row) for row in d["exceed_rows"]]
+    except ZeroDivisionError:  # xi = 0
         return math.nan
-    if any(t != t for t in terms) or t4 != t4:
-        return math.nan  # one NaN term makes R's sum NaN
-    # R's sum() adds the n terms in data order; each censored row contributes t4
-    arr = np.full(d["n"], t4)
-    arr[d["exceed_idx"]] = terms
     return -r_sum(arr)
 
 
@@ -238,10 +235,11 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     dropped.
 
     ``method="BFGS"`` or ``"Nelder-Mead"`` runs R's optimiser of that name with
-    R's settings and ``control``. The default is evir's BFGS with
-    ``legacy=True``; otherwise a tightly converged optimiser (bounded Brent for
-    ``α`` alone, restarted Nelder–Mead for the joint fit) and a Hessian with
-    steps in each parameter's natural unit (B11, B15, B20).
+    R's settings and ``control`` (R's ``optim(control = )``). The default is
+    evir's BFGS with ``legacy=True``; otherwise a tightly converged optimiser
+    (bounded Brent for ``α`` alone, restarted Nelder–Mead, which takes
+    ``control`` too, for the joint fit) and a Hessian with steps in each
+    parameter's natural unit (B11, B15, B20).
     """
     if (ne1 is None) == (u1 is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes "
@@ -251,6 +249,11 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
                          "for margin 2")
     if method not in (None, "BFGS", "Nelder-Mead"):
         raise ValueError("method must be None, 'BFGS' or 'Nelder-Mead'")
+    if method is None and legacy:
+        method = "BFGS"
+    if control and method is None and not global_fit:
+        raise ValueError("control is for R's optimisers and the joint fit; the default "
+                         "search for alpha alone (Brent's method) takes none")
     x1, x2 = _pair(data1, data2, legacy)
     n = x1.size
     out1 = gpd(x1, threshold=u1, nextremes=ne1, legacy=legacy)
@@ -263,7 +266,7 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     d = {"u1": uu[0], "u2": uu[1], "lambda1": lam1, "lambda2": lam2}
     if legacy:  # evir's likelihood runs over the observations in data order
         d.update(n=n, exceed_idx=np.flatnonzero(e1 | e2),
-                 exceed_rows=[(float(a), float(b), bool(c), bool(e))
+                 exceed_rows=[(float(a), float(b), int(c), int(e))
                               for a, b, c, e in zip(x1, x2, e1, e2) if c or e])
     else:
         d.update(x1=x1[e1], x2=x2[e2], joint1=both[e1], joint2=both[e2],
@@ -281,21 +284,15 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     def scale(th):  # natural units of alpha (xi1, beta1, xi2, beta2)
         return np.array([1, 1, th[2], 1, th[4]]) if th.size > 1 else np.ones(1)
 
-    if method is None and legacy:
-        method = "BFGS"
-    ctrl = dict(control or {})
-    if method == "BFGS":
-        res = vmmin(fn, start, **ctrl)
-    elif method == "Nelder-Mead":
-        if not global_fit:
-            warn("one-dimensional optimization by Nelder-Mead is unreliable", RuntimeWarning)
-        res = nmmin(fn, start, **ctrl)
-    elif not global_fit:
-        res = _brent_alpha(fn)
+    if method == "Nelder-Mead" and not global_fit:
+        warn("one-dimensional optimization by Nelder-Mead is unreliable", RuntimeWarning)
+    if method is None and global_fit:  # warns itself if it does not converge
+        res, _ = minimize_nll(fn, start, legacy=False, control=control, hessian=False, scale=scale)
     else:
-        res, _ = minimize_nll(fn, start, legacy=False, control=ctrl, hessian=False, scale=scale)
-    if res.convergence:
-        warn("optimization may not have succeeded", RuntimeWarning)
+        optimiser = {"BFGS": vmmin, "Nelder-Mead": nmmin}.get(method)
+        res = optimiser(fn, start, **(control or {})) if optimiser else _brent_alpha(fn)
+        if res.convergence:
+            warn("optimization may not have succeeded", RuntimeWarning)
     par = res.par
     ndeps = 1e-3 if (legacy or method is not None) else 1e-4 * scale(par)
     if not legacy:  # the step must keep α inside (0, 1)
@@ -326,12 +323,23 @@ def _brent_alpha(fn):
 
 # ------------------------------------------------------------------ interpret
 def _tail_prob(x, u, lam, xi, sigma):
+    """``P(X > x) = λ (1 + ξ (x − u)/σ)^(−1/ξ)`` above ``u``; 0 beyond the upper
+    end point (ξ < 0)."""
+    e = (np.asarray(x, dtype=float) - u) / sigma
     if xi == 0:
-        return lam * math.exp(-(x - u) / sigma)
-    t = 1 + xi * (x - u) / sigma
-    if t <= 0:
-        return 0.0  # beyond the upper end point (ξ < 0)
-    return lam * math.exp(-math.log(t) / xi)
+        return lam * np.exp(-e)
+    t = 1 + xi * e
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(t > 0, lam * np.exp(-np.log(t) / xi), 0.0)
+
+
+def _joint(p1, p2, alpha):
+    """``V(1/p1, 1/p2)`` (``F(x, y) = 1 − V``) and ``P(X > x, Y > y) = p1 + p2 −
+    V``, kept within ``[0, min(p1, p2)]`` against rounding, from the marginal
+    exceedance probabilities."""
+    with np.errstate(divide="ignore"):
+        v = _v(-np.log(p1), -np.log(p2), alpha)
+    return v, np.clip(p1 + p2 - v, 0.0, np.minimum(p1, p2))
 
 
 def interpret_gpdbiv(fit: GPDBivFit, x: float, y: float, *, legacy: bool | None = None
@@ -346,7 +354,7 @@ def interpret_gpdbiv(fit: GPDBivFit, x: float, y: float, *, legacy: bool | None 
 
     ``legacy`` defaults to the fit's mode; ``legacy=True`` uses evir's
     formulas, which compute ``p12`` as ``1 − F1 − F2 + F12`` (losing digits
-    to cancellation) and fail at ξ = 0.
+    to cancellation, all of them for small α: B21) and break down at ξ = 0.
     """
     legacy = fit.legacy if legacy is None else legacy
     if fit.u1 > x:
@@ -374,11 +382,8 @@ def interpret_gpdbiv(fit: GPDBivFit, x: float, y: float, *, legacy: bool | None 
     else:
         p1 = _tail_prob(x, fit.u1, fit.lambda1, xi1, s1)
         p2 = _tail_prob(y, fit.u2, fit.lambda2, xi2, s2)
-        # z = 1/p on the Fréchet scale, so V(z1, z2) = (p1^(1/α) + p2^(1/α))^α
-        # and P(X > x, Y > y) = p1 + p2 − V
-        v = (p1 ** (1 / a) + p2 ** (1 / a)) ** a if p1 > 0 and p2 > 0 else max(p1, p2)
-        p12 = max(p1 + p2 - v, 0.0)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        vals = [p1, p2, p12, p1 * p2,
-                p12 / p1 if p1 else math.nan, p12 / p2 if p2 else math.nan]
+        p12 = _joint(p1, p2, a)[1]
+    p1, p2, p12 = np.float64(p1), np.float64(p2), np.float64(p12)
+    with np.errstate(divide="ignore", invalid="ignore"):  # R's x / 0
+        vals = [p1, p2, p12, p1 * p2, p12 / p1, p12 / p2]
     return pd.Series(vals, index=["p1", "p2", "p12", "p1p2", "p2_given_1", "p1_given_2"])

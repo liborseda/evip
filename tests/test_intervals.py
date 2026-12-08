@@ -236,6 +236,37 @@ def test_profile_ci_brackets_with_the_fallback_step_when_the_se_is_unusable(se):
     assert (res.lower, res.upper) == pytest.approx((est - half, est + half), rel=1e-8)
 
 
+@pytest.mark.parametrize("unit", [1e-9, 1e6])
+def test_b20_intervals_do_not_depend_on_units(unit):
+    x = load_dataset("danish")
+    ref = gpd_q(gpd(x, threshold=10), 0.999)
+    got = gpd_q(gpd(x * unit, threshold=10 * unit), 0.999)
+    # the estimate is as precise as the fitted parameters; the endpoints are
+    # solved on the profile likelihood
+    assert got.estimate / unit == pytest.approx(ref.estimate, rel=1e-6)
+    assert (got.lower / unit, got.upper / unit) == pytest.approx((ref.lower, ref.upper), rel=1e-8)
+
+
+def test_tail_quantiles_must_lie_above_the_threshold():
+    x = load_dataset("danish")
+    fit = gpd(x, threshold=10)
+    for kw in ({}, {"ci_type": "wald"}):
+        with pytest.raises(ValueError, match="p_less_thresh"):
+            gpd_q(fit, 0.5, **kw)
+    with pytest.raises(ValueError, match="p_less_thresh"):
+        gpd_sfall(fit, fit.p_less_thresh)
+    assert gpd_q(fit, 0.5, tail=False).lower > 10  # the excess distribution
+    old = gpd(x, threshold=10, legacy=True)  # evir extrapolates below the threshold
+    assert gpd_q(old, 0.5, ci_type="wald", legacy=True).estimate < 10
+
+
+def test_rlevel_legacy_at_xi_zero_is_the_gumbel_quantile():
+    fit = gev(load_dataset("nidd.annual"), legacy=True)
+    fit.par_ests["xi"] = 0.0  # evir's qgev switches formula; no division by 0
+    mu, sigma = fit.par_ests["mu"], fit.par_ests["sigma"]
+    assert rlevel_gev(fit, 20, legacy=True).estimate == mu - sigma * math.log(-math.log(0.95))
+
+
 def test_legacy_wald_fails_where_evir_divides_by_a_zero_threshold():
     fit = gpd(load_dataset("danish") - 5, threshold=0.0, legacy=True)
     with pytest.raises(ValueError, match="divides by the threshold"):

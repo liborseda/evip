@@ -86,9 +86,10 @@ evip measures each parameter in its natural unit: 1 for ξ (and α in
 `gpdbiv`), the scale parameter σ or β for σ, β and μ. The simplex is
 centred on the starting point with steps of 0.1 units, each restart on the
 current solution in the units there, and the Hessian step is 1e-4 units at
-the optimum (B15). Fits are then the same, up to the optimiser's tolerance,
-however the data are shifted or scaled. `legacy=True` keeps R's simplex and
-step.
+the optimum (B15). Profile-likelihood intervals solve for their endpoints
+to a tolerance relative to the standard error. Fits and intervals are then
+the same, up to the optimiser's tolerance, however the data are shifted or
+scaled. `legacy=True` keeps R's simplex and step.
 
 ### B3: short final block
 `gev(x, block = k)` with `len(x) % k != 0` keeps a short last block, like
@@ -286,6 +287,13 @@ joint distribution `F ≈ 1 − V(z1, z2)`, censoring at the thresholds.
   `(1 + 0)^Inf = 1`; evip uses the exponential limit. `interpret_gpdbiv`
   computes `p12 = p1 + p2 − V(1/p1, 1/p2)` rather than `1 − F1 − F2 + F12`,
   avoiding cancellation (evir's value agrees to about 1e-9 relative).
+* **B21: strong dependence.** evir computes `V(z1, z2) = (z1^(−1/α) +
+  z2^(−1/α))^α` from the powers, which underflow to 0 for small α (nearly
+  complete dependence): `p12` becomes `p1 + p2` and the conditional
+  probabilities exceed 1. With `out$alpha <- 0.005` in the BMW–Siemens fit
+  above, `interpret.gpdbiv(out, 0.08, 0.08)` gives P(X > x | Y > y) = 2.59.
+  evip computes V on the log scale (as its likelihood already did) and keeps
+  `p12` within `[0, min(p1, p2)]`: 0.628 and 1 there. The plots use the same.
 * `alpha_se` with `global_fit=False` treats the margins as known, as in
   evir; it understates the uncertainty of α.
 * `global` is a Python keyword: the argument is `global_fit`.
@@ -339,6 +347,7 @@ results. evip raises `ValueError` with a message that says what is wrong
 | a confidence level not in (0, 1): `conf`, `ci_p`, `conf_level` (`ci` may also be 0 for "no interval", as in evir) | NaN, or an overflow | `ValueError` |
 | `k_blocks <= 1` in `rlevel_gev` | `log(0)` | `ValueError` |
 | an unsorted time index | meaningless numbers (B18) | sorted with a warning |
+| `p` at or below `p_less_thresh` in `gpd_q`, `gpd_sfall` (`tail=True`): a quantile below the threshold | the GPD extrapolated below its threshold; the likelihood interval fails in `spline` | `ValueError` (legacy: as evir) |
 
 The sample-size limits come from a small simulation (40 samples per size,
 Gumbel and GEV data with ξ = ±0.2, exponential and Pareto data for the GPD): a
@@ -357,8 +366,8 @@ Where evir's intervals fail, legacy mode raises `ValueError` with the reason
 instead of an R error or a NaN: a likelihood interval (`gpd_q`, `gpd_sfall`)
 for a threshold ≤ 0 (evir's grid is log-spaced from the threshold); no
 profile grid point near the maximum (R: `spline` finds "zero non-NA
-points"); a Wald interval for a threshold of 0 (evir divides by it) or with a
-negative variance estimate. By default an interval raises `ValueError` if the
+points"); a Wald interval whose variance estimate is negative or NaN (evir
+divides by the threshold, so a threshold of 0 usually gives NaN). By default an interval raises `ValueError` if the
 profile likelihood at the estimate is already below the cut-off, which means
 the fit is not at its maximum.
 

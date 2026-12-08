@@ -207,8 +207,8 @@ def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
         if legacy:
             res = nmmin(fn, start, **(control or {}))
         else:
-            res = nmmin_restarted(fn, start, 5, scale, reltol=1e-13, maxit=20000, big=math.inf,
-                                  **(control or {}))
+            res = nmmin_restarted(fn, start, 5, scale, **{"reltol": 1e-13, "maxit": 20000,
+                                                          "big": math.inf, **(control or {})})
     except ValueError as e:  # R's "function cannot be evaluated at initial parameters"
         raise ValueError("the likelihood cannot be evaluated at the starting values: the data "
                          "are probably degenerate (too few observations, constant values or "

@@ -1,6 +1,8 @@
 """Bivariate POT (gpdbiv, interpret_gpdbiv) against R (fixtures/bvpot.json)."""
 
+import dataclasses
 import math
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -160,6 +162,32 @@ def test_interpret_xi_zero():
     f.par_ests1 = pd.Series([0.0, 0.012], index=["xi", "beta"])
     p = interpret_gpdbiv(f, 0.05, 0.05)
     assert p["p1"] == pytest.approx(f.lambda1 * math.exp(-(0.05 - f.u1) / 0.012), rel=1e-14)
+
+
+def test_interpret_strong_dependence_b21():
+    # R: out <- gpdbiv(-bmw, -siemens, ne1 = 100, ne2 = 100); out$alpha <- 0.005
+    #    sprintf("%a", interpret.gpdbiv(out, 0.08, 0.08))
+    r = [float.fromhex(h) for h in ("0x1.f185d0a9b7p-11", "0x1.38a729a733p-11",
+                                    "0x1.95167d2875p-10", "0x1.2fcffac6aac93p-21",
+                                    "0x1.a0e019ce1103ep+0", "0x1.4baf830866888p+1")]
+    f = dataclasses.replace(gpdbiv(B, S, ne1=100, ne2=100, legacy=True), alpha=0.005)
+    np.testing.assert_allclose(interpret_gpdbiv(f, 0.08, 0.08).to_numpy(), r, rtol=1e-15)
+    p = interpret_gpdbiv(f, 0.08, 0.08, legacy=False)  # nearly complete dependence
+    assert p["p12"] <= p["p2"] and p["p12"] == pytest.approx(p["p2"], rel=1e-14)
+    assert p["p1_given_2"] <= 1 and p["p2_given_1"] == pytest.approx(p["p2"] / p["p1"], rel=1e-14)
+    assert f.dep_func(1e4, 1e4) == pytest.approx(2 ** 0.005 * 1e-4, rel=1e-14)  # not 0
+
+
+def test_control_needs_an_optimiser_that_takes_it():
+    with pytest.raises(ValueError, match="control"):
+        gpdbiv(B, S, ne1=100, ne2=100, control={"maxit": 10})
+
+
+def test_unconverged_joint_fit_warns_once():
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        gpdbiv(B, S, ne1=100, ne2=100, global_fit=True, control={"maxit": 5})
+    assert sum("may not have succeeded" in str(x.message) for x in w) == 1
 
 
 def test_pairing():

@@ -125,6 +125,7 @@ built inside the reference script, so parity is still checked.
 | B18 | `pot`, `decluster` | The span, the gaps and the clusters are taken from consecutive rows, so an unsorted time index silently gives numbers that depend on the row order (shuffled BMW exceedances: σ and μ change, ξ and β do not) | **done:** an unsorted index is sorted by time with a `UserWarning`; missing times are an error |
 | B19 | `pot`, `gpd` | Starting values: `pot` starts μ at 0 (`pot(danish + 1000, 1005)`: ξ = −0.56 instead of 0.63, "converged"); the moment start can lie outside the support, and for `pot` it is 0/0 when ξ0 = 0 (R stops) | **done:** μ0 from the observed rate; the exponential fit where the moment start is infeasible |
 | B20 | all ML fits | Nelder–Mead's first simplex (0.1 × the largest parameter in every direction) and `optimHess`'s step ignore the parameters' scales, so fits depend on the data's location and units: Siemens 20-day maxima + 1000 give ξ = 0.101 instead of 0.147; in units of 1e-3 the fit stays at its start | **done:** each parameter in its natural unit (1 for ξ, σ or β otherwise) for the simplex, restarts and Hessian step |
+| B21 | `interpret.gpdbiv`, `plot.gpdbiv` | The logistic `V` is computed from powers `z^(−1/α)` that underflow for small α: `p12` becomes `p1 + p2` and conditional probabilities exceed 1 (BMW–Siemens fit with α = 0.005: P(X > x \| Y > y) = 2.59) | **done:** V on the log scale; `p12` kept within `[0, min(p1, p2)]` |
 
 ## 4. Phases
 

@@ -228,6 +228,13 @@ def test_b20_fits_do_not_depend_on_location_or_units(shift, scale):
         assert abs(gev(bm + shift, legacy=True).par_ests["xi"] - base.par_ests["xi"]) > 0.04
 
 
+def test_control_overrides_the_default_settings():
+    x = load_dataset("nidd.annual")
+    with pytest.warns(RuntimeWarning, match="may not have succeeded"):
+        assert gev(x, control={"maxit": 10}).convergence == 1
+    assert gev(x, control={"reltol": 1e-8}).converged
+
+
 def test_b19_gpd_moment_start_outside_the_support():
     # the moment estimate puts the largest excess beyond the end point; evir stays at
     # its starting value (likelihood 1e6) and R then fails on a singular Hessian

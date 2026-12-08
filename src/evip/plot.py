@@ -22,6 +22,7 @@ from scipy import stats
 from ._profile import chi2_cut
 from ._rcompat import acf as _acf
 from ._rcompat import lowess, ppoints, spline
+from .bvpot import _joint, _tail_prob
 from .distributions import pgpd, qgpd
 
 __all__ = [
@@ -513,30 +514,24 @@ def _biv_margin(fit, i):
 
 
 def _biv_grid(fit, extend, legacy):
-    """P(X > x), P(Y > y), P(X > x, Y > y) and F(x, y) on evir's 200 × 200 grid
-    (vectorised version of :func:`interpret_gpdbiv`)."""
+    """F(x, y) and P(X > x, Y > y) on evir's 200 × 200 grid (vectorised
+    :func:`interpret_gpdbiv`)."""
     xx = np.linspace(fit.u1, extend * np.max(fit.data1), 200)
     yy = np.linspace(fit.u2, extend * np.max(fit.data2), 200)
     a = fit.alpha
-    xi1, s1 = (float(v) for v in fit.par_ests1.iloc[:2])
-    xi2, s2 = (float(v) for v in fit.par_ests2.iloc[:2])
+    m1 = (fit.u1, fit.lambda1, *(float(v) for v in fit.par_ests1.iloc[:2]))
+    m2 = (fit.u2, fit.lambda2, *(float(v) for v in fit.par_ests2.iloc[:2]))
+    if not legacy:
+        v, surv = _joint(_tail_prob(xx, *m1)[:, None], _tail_prob(yy, *m2)[None, :], a)
+        return xx, yy, 1 - v, surv
 
-    def tail(v, u, lam, xi, sig):
-        t = 1 + xi * (v - u) / sig
+    def tail(t, u, lam, xi, sig):  # evir's 1 - marg
         with np.errstate(divide="ignore", invalid="ignore"):
-            if legacy:
-                return lam * t ** (-1 / xi)
-            if xi == 0:
-                return lam * np.exp(-(v - u) / sig)
-            return np.where(t > 0, lam * np.exp(-np.log(np.where(t > 0, t, 1)) / xi), 0.0)
+            return lam * (1 + xi * (t - u) / sig) ** (-1 / xi)
 
-    p1 = tail(xx, fit.u1, fit.lambda1, xi1, s1)[:, None]
-    p2 = tail(yy, fit.u2, fit.lambda2, xi2, s2)[None, :]
-    v = (p1 ** (1 / a) + p2 ** (1 / a)) ** a  # V(1/p1, 1/p2)
-    joint = 1 - v
-    # evir: 1 − F1 − F2 + F12, which loses digits to cancellation
-    surv = 1 - (1 - p1) - (1 - p2) + joint if legacy else np.maximum(p1 + p2 - v, 0.0)
-    return xx, yy, joint, surv
+    p1, p2 = tail(xx, *m1)[:, None], tail(yy, *m2)[None, :]
+    joint = 1 - (p1 ** (1 / a) + p2 ** (1 / a)) ** a
+    return xx, yy, joint, 1 - (1 - p1) - (1 - p2) + joint  # 1 − F1 − F2 + F12
 
 
 def plot_gpdbiv(fit, which: str = "survival", extend: float = 1.1, n_contours: int = 15, *,

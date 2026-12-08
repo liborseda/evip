@@ -12,6 +12,15 @@ from evip.tails import gpd, gpd_q, gpd_sfall, riskmeasures
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 
 
+def test_default_index_means_one_based_times_with_or_without_nan():
+    x = load_dataset("danish").to_numpy()
+    y = x.copy()
+    y[5] = np.nan
+    a, b = pot(x, threshold=10), pot(y, threshold=10)
+    assert a.data.index[0] == 15 and list(b.data.index) == list(a.data.index)
+    assert (b.span, b.n) == (a.span, a.n - 1)
+
+
 def _data(name):
     s = load_dataset(name.lstrip("-"))
     return -s if name.startswith("-") else s
