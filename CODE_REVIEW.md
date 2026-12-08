@@ -32,13 +32,23 @@ elsewhere:
   about 100 edge-case calls).
 - *read*: from reading the code only; treat it as a lead, not a fact.
 - Effort: **S** under an hour, **M** a few hours, **L** a day or more.
-- Line numbers refer to `f601ebe` and will drift.
+- Line numbers refer to `f601ebe` and will drift; `pot.py` has since been renamed
+  `tails.py` (P2-1).
+
+## Status (updated 2026-12-08)
+
+**Fixed:** P1-1 (`1b2e588`), P1-2 (`b797650`), P1-3 (`ccf470f`), P1-4
+(`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`). Each fixed item below starts
+with a note on what was done. **Open:** P2-3 to P2-10 and the P3 list.
 
 ---
 
 ## P1: fix first (misleading API, silent wrong results, false statements)
 
 ### P1-1 `CLAUDE.md` promises a laptop auto-pull that was never set up (verified, S)
+
+> **Fixed in `1b2e588`**: the claim is gone from `CLAUDE.md`. The laptop still
+> needs a manual `git pull`, or the timer from Appendix A.
 
 `CLAUDE.md` ("Conventions") said the laptop "pulls by itself via a systemd user
 timer (`evip-pull.timer`) every 10 min" and told later sessions to promise the
@@ -55,6 +65,11 @@ once: Appendix A (untested on Omarchy).
 
 ### P1-2 `converged` holds R's convergence code, so 0 means success (verified, S)
 
+> **Fixed in `b797650`.** The four fit classes store `convergence` (R's code,
+> `None` for PWM) and expose `converged` as a read-only `bool` through
+> `ConvergenceMixin` in `_optim.py`. Covered by `tests/test_api.py`, explained
+> in `docs/differences.md`.
+
 `GPDFit.converged` (`pot.py:40`), `GEVFit` (`bmax.py:40`), `POTFit`
 (`potpp.py:47`), `GPDBivFit` (`bvpot.py:57`) store `optim(...)$convergence`
 unchanged. A successful fit has `converged == 0`, so `if fit.converged:` is true
@@ -68,6 +83,11 @@ optimiser ran). Update the four `summary()` strings, `tests/test_fits.py:76`
 (compares with R's code) and the notes in `docs/differences.md`.
 
 ### P1-3 Time-based functions silently assume a sorted index (verified, S)
+
+> **Fixed in `ccf470f`** (logged as B18). The rule chosen: an unsorted index is
+> *sorted* (stable) with a `UserWarning`, and missing times raise `ValueError`.
+> It is `utils.time_ordered`, used by `pot`, `decluster` and `plot_decluster`;
+> tests in `tests/test_validation.py`.
 
 `pot` (`potpp.py`) and `decluster` (`utils.py`) take span and gaps from
 consecutive index values (`time_gaps` is a plain `diff`), so a shuffled Series
@@ -83,6 +103,16 @@ Fix: one helper (next to `as_series`) that either raises
 shuffled-input test.
 
 ### P1-4 Bad input gives cryptic exceptions or degenerate "fits" (verified, M)
+
+> **Fixed in `4a44255`** with `evip/_validate.py`: every row of the table now
+> raises a `ValueError` that names the problem, one test per row in
+> `tests/test_validation.py`. Choices made: minimum sizes are parameters + 1
+> (`gev` 4, `gumbel` 3, `gpd` 3, `pot` 4, the last counted after declustering);
+> a `SmallSampleWarning` below 15 maxima or exceedances (not inside the `shape`
+> and `quant` sweeps); NaN observations ignored in block maxima. With
+> `legacy=True` only inputs that make evir fail are rejected. The limits come
+> from a small simulation, described under "Input checks" in
+> `docs/differences.md`.
 
 Observed with default settings, on simulated data:
 
@@ -118,6 +148,10 @@ per row of the table. This is the most valuable item in the list.
 
 ### P2-1 `evip.pot` is both a module and a function (verified, S)
 
+> **Fixed in `38b9cb4`.** The module is now `evip/tails.py`; the import-order
+> hack is gone and `tests/test_api.py` checks that no submodule shares a name
+> with a public name.
+
 `import evip.pot as m` returns the **function** (the `potpp.pot` re-export),
 while `sys.modules["evip.pot"]` and `from evip.pot import gpd` use the
 **module** `pot.py` (GPD fits, `shape`, `quant`, `gpd_q`, `gpd_sfall`). It works
@@ -126,6 +160,12 @@ module (`pot.py` to `tails.py`, say) while the project is at 0.0.1 and module
 paths are not yet anyone's API.
 
 ### P2-2 Three copies of the profile-likelihood interval tail (read, M)
+
+> **Fixed in `ff89cb0`:** `_profile.bracket_scale` and `_profile.profile_ci`,
+> plus `tails._tail_ci` for the two GPD functions. The results are bit for bit
+> the same (17 interval calls compared with hex floats before and after). The
+> quantile's SE as bracketing scale for the expected shortfall is kept, with a
+> comment saying why it is fine.
 
 `gpd_q` (`pot.py:401-475`), `gpd_sfall` (`pot.py:479-525`) and `rlevel_gev`
 (`bmax.py:224-285`) end with the same steps: build a `Profile`, compute `lmax`,
@@ -238,7 +278,7 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
    default or make `n` required.
 2. `_rcompat._lowest(..., w, ...)` (`:221`): `w` is never used. `__all__`
    (`:16`) leaves out `lowess` and `acf`, both used by `plot.py`.
-3. `pot.py:17` unused import `chi2_cut`; `pot.py:269` unused unpacked `x`;
+3. `pot.py:17` unused import `chi2_cut` (removed with P2-2); `pot.py:269` unused unpacked `x`;
    `_legacy_profile_grid` imports `vmmin` inside the function (`:368`, no
    circular import exists) and discards `sx, sy` (`:379`).
 4. Assigned lambdas: `eda.py:162` (`pad`), `pot.py:238-239` (`gfunc`, `gderiv`).
@@ -299,11 +339,11 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 
 ## Suggested order of work
 
-1. P1-2, P1-3, P1-4 with their tests (one change, S to M). P1-1 is done.
-2. P2-1, the module rename, before any release (S).
+1. ~~P1-1 to P1-4 with their tests~~ done.
+2. ~~P2-1, the module rename~~ done.
 3. P2-6 text sweep and P3 items 1 to 4 (one cleanup change, S).
 4. P2-7 strict warnings and fixtures, then P2-8 CI (S to M).
-5. P2-2 to P2-4 de-duplication (M), once the tests are strict.
+5. ~~P2-2~~ done; P2-3 and P2-4 de-duplication (M), once the tests are strict.
 6. P2-9 and P2-10, notebooks and packaging (S to L).
 
 ## Not covered
