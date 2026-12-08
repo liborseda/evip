@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._optim import invert_hessian, minimize_nll, ses_from
+from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
 from ._rcompat import r_mean, r_var
 from .utils import as_series, decluster, findthresh, time_gaps
 
@@ -20,7 +20,7 @@ __all__ = ["POTFit", "pot"]
 
 
 @dataclass
-class POTFit:
+class POTFit(ConvergenceMixin):
     """Result of :func:`pot` (evir class ``"potd"``).
 
     ``par_ests`` holds ``xi, sigma, mu`` (the point-process parameters) and
@@ -44,7 +44,7 @@ class POTFit:
     varcov: np.ndarray
     intensity: float
     nllh_final: float
-    converged: int
+    convergence: int  # R's optim code (0 = success)
     legacy: bool = False
 
     def gaps(self) -> np.ndarray:
@@ -67,7 +67,7 @@ class POTFit:
             se = self.par_ses.get(k, math.nan)
             lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{se:14.6g}")
         lines.append(f"intensity {self.intensity:.6g}; neg. log-likelihood "
-                     f"{self.nllh_final:.6f}; convergence code {self.converged}")
+                     f"{self.nllh_final:.6f}; convergence code {self.convergence}")
         return "\n".join(lines)
 
     def plot(self, which: str = "points", **kwargs):
@@ -175,4 +175,4 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
                   par_ests=pd.Series([xi, sigma, mu, beta], index=["xi", "sigma", "mu", "beta"]),
                   par_ses=pd.Series(ses_from(varcov), index=["xi", "sigma", "mu"]),
                   varcov=varcov, intensity=intensity, nllh_final=res.value,
-                  converged=res.convergence, legacy=legacy)
+                  convergence=res.convergence, legacy=legacy)

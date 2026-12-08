@@ -73,7 +73,7 @@ def test_gpd(fixture):
         assert fit.n_exceed == int(scalar(ref["n_exceed"]))
         assert fit.p_less_thresh == scalar(ref["p_less_thresh"])
         _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-6, nll_atol=1e-9)
-        assert fit.converged == int(scalar(ref["converged"]))
+        assert fit.convergence == int(scalar(ref["converged"]))
 
         _check_fit(gpd(x, information="expected", legacy=True, **kw), case["ml_expected"],
                    par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)

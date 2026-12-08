@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._optim import invert_hessian, minimize_nll, ses_from
+from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
 from ._profile import CIResult, Profile, chi2_cut, grid_interval, root_interval
 from ._rcompat import r_mean, r_var, seq_length
 from scipy import stats
@@ -25,7 +25,7 @@ __all__ = ["GPDFit", "gpd", "riskmeasures", "shape", "quant", "gpd_q", "gpd_sfal
 
 
 @dataclass
-class GPDFit:
+class GPDFit(ConvergenceMixin):
     """Result of :func:`gpd` (evir class ``"gpd"``)."""
 
     n: int
@@ -38,7 +38,7 @@ class GPDFit:
     par_ses: pd.Series
     varcov: np.ndarray
     information: str
-    converged: int | None
+    convergence: int | None  # R's optim code (0 = success); None for PWM
     nllh_final: float
     legacy: bool = False
 
@@ -51,7 +51,7 @@ class GPDFit:
             lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{self.par_ses[k]:14.6g}")
         if self.method == "ml":
             lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
-                         f"convergence code {self.converged}")
+                         f"convergence code {self.convergence}")
         return "\n".join(lines)
 
     def plot(self, which: str = "tail", **kwargs):
@@ -140,7 +140,7 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
                                  legacy=legacy, control=control,
                                  hessian=(information == "observed"))
         par = res.par
-        converged, nllh = res.convergence, res.value
+        convergence, nllh = res.convergence, res.value
         if information == "observed":
             varcov = invert_hessian(hess) if hess is not None else np.full((2, 2), np.nan)
         else:
@@ -167,14 +167,14 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
         cov = beta * (2 - xi) * (2 - 6 * xi + 7 * xi ** 2 - 2 * xi ** 3)
         varcov = np.array([[one, cov], [cov, two]]) / denom
         information = "expected"
-        converged, nllh = None, math.nan
+        convergence, nllh = None, math.nan
 
     names = ["xi", "beta"]
     return GPDFit(n=n, data=exceedances, threshold=threshold,
                   p_less_thresh=1 - nu / n, n_exceed=nu, method=method,
                   par_ests=pd.Series(par, index=names),
                   par_ses=pd.Series(ses_from(varcov), index=names),
-                  varcov=varcov, information=information, converged=converged,
+                  varcov=varcov, information=information, convergence=convergence,
                   nllh_final=nllh, legacy=legacy)
 
 
