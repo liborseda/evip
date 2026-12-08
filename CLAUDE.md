@@ -44,5 +44,12 @@ hand-written, so re-check them after changes that move results).
 - Run: `.venv/bin/pytest -q` (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
 
 ## Conventions
+- **Keep the user's laptop in sync with GitHub** (user's standing request):
+  commit and push to `main` after every piece of work. The laptop
+  (`omarchy`, Arch/Omarchy, clone at `~/code/evip`) pulls by itself via a
+  systemd user timer (`evip-pull.timer`, `git pull --ff-only` every 10 min).
+  If Remote Control offers the laptop's `evip` folder (`list_computer_folders`),
+  also run `git pull --ff-only` there after pushing. Otherwise tell the user
+  the commit is pushed and that the laptop picks it up within ~10 minutes.
 - Commit messages end with the session's Co-Authored-By / Claude-Session lines.
 - Keep tool output small (grep test summaries; avoid printing fixtures).
