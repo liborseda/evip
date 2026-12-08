@@ -17,9 +17,9 @@ import math
 from types import SimpleNamespace
 
 import numpy as np
-import pandas as pd
 from scipy import stats
 
+from ._profile import chi2_cut
 from ._rcompat import acf as _acf
 from ._rcompat import lowess, ppoints, spline
 from .distributions import pgpd, qgpd
@@ -190,10 +190,9 @@ def plot_exindex(data, block, start: int = 5, end: int | None = None, reverse: b
     exceedance (evir ``exindex``)."""
     from .eda import exindex
     d = exindex(data, block, start=start, end=end, legacy=legacy)
-    block_label = block if isinstance(block, str) else f"{block}"
     return _sweep_plot(ax, d["K"], d["theta"], None, None, d["un"], reverse=reverse,
                        auto_scale=auto_scale, labels=labels, xlabel="K",
-                       ylabel=f"theta (block = {block_label})" if labels else "")
+                       ylabel=f"theta (block = {block})")
 
 
 def plot_records(data, conf_level: float = 0.95, labels: bool = True, ax=None):
@@ -385,7 +384,7 @@ def _profile_overlay(ax, res, label):
         ax2.plot(sx, sy, **_CI)
     ax2.set_ylim(lmax - stats.chi2.ppf(0.999, 1), lmax)
     ax2.set_xlim(ax.get_xlim())
-    ax2.axhline(lmax - stats.chi2.ppf(res.conf, 1) / 2, **_CI)
+    ax2.axhline(lmax - chi2_cut(res.conf), **_CI)
     ax2.set_yticks(lmax - stats.chi2.ppf([0.95, 0.99], 1) / 2, ["95", "99"])
     ax2.set_ylabel(f"profile likelihood ({label})")
     return ax
@@ -442,19 +441,18 @@ def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "p
     cut-off line and the estimate (evir's default); ``which="data"``: the
     block maxima with the return level and the interval as horizontal lines
     (evir's ``add = TRUE``). Returns ``(ax, CIResult)``."""
-    from .bmax import rlevel_gev
+    from .bmax import RL_KEEP_CONF, rlevel_gev
     res = rlevel_gev(fit, k_blocks=k_blocks, conf=conf, legacy=legacy)
     ax = _get_ax(ax)
     if which == "profile":
         prof = res.profile[np.isfinite(res.profile["loglik"])]
         prof = prof.sort_values("x").drop_duplicates("x")
-        cut = res.max_loglik - stats.chi2.ppf(0.9999, 1) / 2
-        prof = prof[prof["loglik"] > cut]
+        prof = prof[prof["loglik"] > res.max_loglik - chi2_cut(RL_KEEP_CONF)]
         ax.plot(prof["x"], prof["loglik"], **_PTS)
         if len(prof) >= 3:
             sx, sy = spline(prof["x"].to_numpy(), prof["loglik"].to_numpy(), n=200)
             ax.plot(sx, sy, color="k", lw=1)
-        ax.axhline(res.max_loglik - stats.chi2.ppf(conf, 1) / 2, color="k", lw=1)
+        ax.axhline(res.max_loglik - chi2_cut(conf), color="k", lw=1)
         ax.axvline(res.estimate, color="k", lw=1)
         for b in (res.lower, res.upper):
             if np.isfinite(b):
@@ -462,9 +460,7 @@ def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "p
         ax.set_xlabel(f"{k_blocks}-block return level")
         ax.set_ylabel("profile log-likelihood")
     elif which == "data":
-        d = fit.data
-        xs = d.index if isinstance(d, pd.Series) else np.arange(1, len(d) + 1)
-        ax.plot(xs, np.asarray(d, float), **_PTS)
+        ax.plot(np.arange(1, fit.data.size + 1), fit.data, **_PTS)
         ax.axhline(res.estimate, color="k", lw=1)
         for b in (res.lower, res.upper):
             if np.isfinite(b):
@@ -537,12 +533,9 @@ def _biv_grid(fit, extend, legacy):
     p1 = tail(xx, fit.u1, fit.lambda1, xi1, s1)[:, None]
     p2 = tail(yy, fit.u2, fit.lambda2, xi2, s2)[None, :]
     v = (p1 ** (1 / a) + p2 ** (1 / a)) ** a  # V(1/p1, 1/p2)
-    if legacy:  # evir: 1 − F1 − F2 + (1 − V)
-        surv = 1 - (1 - p1) - (1 - p2) + (1 - v)
-        joint = 1 - v
-    else:
-        surv = np.maximum(p1 + p2 - v, 0.0)
-        joint = 1 - v
+    joint = 1 - v
+    # evir: 1 − F1 − F2 + F12, which loses digits to cancellation
+    surv = 1 - (1 - p1) - (1 - p2) + joint if legacy else np.maximum(p1 + p2 - v, 0.0)
     return xx, yy, joint, surv
 
 
