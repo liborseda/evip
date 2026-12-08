@@ -137,8 +137,7 @@ def profile_ci(prof: Profile, est: float, lmax: float, conf: float, se: float, *
             elif g(z) >= 0:
                 prev = z
                 continue
-            return optimize.brentq(g, *sorted((prev, z)), xtol=1e-12 * max(1, abs(est)),
-                                   rtol=1e-12)
+            return optimize.brentq(g, *sorted((prev, z)), xtol=1e-12 * step, rtol=1e-12)
         return direction * math.inf
 
     lower, upper = endpoint(-1, lower_limit), endpoint(1, math.inf)

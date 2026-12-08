@@ -167,7 +167,8 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
     sigma0 = _sigma0(x)
     nll = _gev_nll_legacy if legacy else _gev_nll
     res, varcov = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, r_mean(x) - _EULER * sigma0],
-                               legacy=legacy, control=control, scale=lambda th: (1, th[1], th[1]))
+                               legacy=legacy, control=control,
+                               scale=lambda th: (1, th[1], th[1]))
     return _result(x, n_all, block, legacy, "gev", ["xi", "sigma", "mu"], res, varcov)
 
 
@@ -202,9 +203,10 @@ def _rl_pll_legacy(theta, x, pp, rl):
 
 
 def _return_level(xi, mu, sigma, pp):
-    """The (1 - pp) quantile of the GEV: exceeded on average once in 1/pp blocks."""
+    """The (1 - pp) quantile of the GEV, exceeded on average once in 1/pp blocks
+    (evir's ``qgev``; ``inf`` where the power overflows)."""
     yp = -math.log(1 - pp)
-    return mu - sigma * math.log(yp) if xi == 0 else mu + sigma * (yp ** (-xi) - 1) / xi
+    return mu - sigma * math.log(yp) if xi == 0 else mu + (sigma / xi) * (r_pow(yp, -xi) - 1)
 
 
 def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
@@ -216,7 +218,7 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
     grid ``v * (0.5, …, 4.5)`` around the estimate ``v`` (B7), which
     ``legacy=True`` reproduces.
     """
-    if fit.dist != "gev" or "xi" not in fit.par_ests.index:
+    if "xi" not in fit.par_ests.index:
         raise ValueError("Use this function after a GEV rather than a Gumbel fit")
     k_blocks = float(k_blocks)
     if not (math.isfinite(k_blocks) and k_blocks > 1):
@@ -225,8 +227,8 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
     xi, sigma, mu = (float(fit.par_ests[k]) for k in ("xi", "sigma", "mu"))
     pp = 1 / k_blocks
     data = np.asarray(fit.data, dtype=float)
+    v = _return_level(xi, mu, sigma, pp)
     if legacy:
-        v = mu + (sigma / xi) * ((-math.log(1 - pp)) ** (-xi) - 1)
         overallmax = -fit.nllh_final
         theta0 = [0.01, _sigma0(data)]
         tmp = [float(t) for t in data]
@@ -236,29 +238,16 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
         return CIResult(v, lower, upper, conf, "likelihood", max_loglik=overallmax,
                         profile=pd.DataFrame({"x": rl, "loglik": parmax}))
 
-    v = _return_level(xi, mu, sigma, pp)
-
-    def nll_given(z):
-        def f(theta):
-            x, s = float(theta[0]), float(theta[1])
-            if s <= 0:
-                return math.inf
-            try:
-                m = z - _return_level(x, 0.0, s, pp)
-            except OverflowError:  # the location would be -inf
-                return math.inf
-            return _gev_nll((x, s, m), data)
-        return f
+    def nll_given(z):  # the location given by the return level z
+        return lambda th: _gev_nll((th[0], th[1], z - _return_level(th[0], 0.0, th[1], pp)), data)
 
     sigma0 = _sigma0(data)
-    prof = Profile(nll_given, [xi, sigma], fallback_starts=([0.1, sigma0], [0.01, sigma0],
-                                                            [-0.1, sigma0]), scale=lambda th: (1, th[1]))
-    # the delta-method standard error sizes the bracketing steps
+    prof = Profile(nll_given, [xi, sigma], scale=lambda th: (1, th[1]),
+                   fallback_starts=([0.1, sigma0], [0.01, sigma0], [-0.1, sigma0]))
+    # the delta-method standard error sizes the bracketing steps (v is linear in sigma)
     eps = 1e-6
-    grad = np.array([
-        (_return_level(xi + eps, mu, sigma, pp) - _return_level(xi - eps, mu, sigma, pp)) / (2 * eps),
-        (_return_level(xi, mu, sigma + eps, pp) - _return_level(xi, mu, sigma - eps, pp)) / (2 * eps),
-        1.0])
+    up, down = (_return_level(xi + e, mu, sigma, pp) for e in (eps, -eps))
+    grad = np.array([(up - down) / (2 * eps), (v - mu) / sigma, 1.0])
     var = float(grad @ fit.varcov @ grad)
     return profile_ci(prof, v, -_gev_nll((xi, sigma, mu), data), conf,
                       math.sqrt(var) if var > 0 else math.nan,

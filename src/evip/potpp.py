@@ -117,8 +117,8 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     """Fit the point-process model for exceedances of a threshold (evir ``pot``).
 
     ``data`` is a Series indexed by date (time unit: days) or by numeric time;
-    anything else is treated as observed at times ``1, …, n`` (evir:
-    ``times = 1:n``). Give either ``threshold`` or ``nextremes``.
+    a plain array or a ``RangeIndex`` means times ``1, …, n`` (evir: ``times =
+    1:n``). Give either ``threshold`` or ``nextremes``.
 
     ``run`` declusters the exceedances first (:func:`decluster`) and only the
     cluster maxima are fitted; ``p_less_thresh`` counts all exceedances, as in
@@ -130,19 +130,17 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     :class:`~evip.SmallSampleWarning` below 15. ``legacy=True`` reproduces
     evir's optimiser path and likelihood (``docs/differences.md``).
     """
-    s = time_ordered(as_series(data), "data").dropna()
+    s = time_ordered(as_series(data), "data")
+    if isinstance(s.index, pd.RangeIndex):  # no times: evir's times = 1:n
+        s.index = pd.RangeIndex(1, len(s) + 1)
+    s = s.dropna()
     n = len(s)
     check_count(n, 2, "point-process fit needs observations")
     if np.isinf(s.to_numpy()).any():
         raise ValueError("data contain infinite values")
     idx = s.index
-    if isinstance(idx, pd.DatetimeIndex):
-        span = float((idx[-1] - idx[0]) / pd.Timedelta(days=1))
-    elif isinstance(idx, pd.RangeIndex):
-        s.index = pd.RangeIndex(1, n + 1)  # evir: times = 1:n
-        span = float(n - 1)
-    else:
-        span = float(idx[-1] - idx[0])
+    span = idx[-1] - idx[0]
+    span = float(span / pd.Timedelta(days=1) if isinstance(idx, pd.DatetimeIndex) else span)
     if not span > 0:
         raise ValueError("the observations span no time (all times are equal)")
     period = (s.index[0], s.index[-1])

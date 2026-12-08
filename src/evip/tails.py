@@ -14,7 +14,7 @@ from scipy import stats
 
 from ._optim import ConvergenceMixin, minimize_nll, ses_from, vmmin
 from ._profile import CIResult, Profile, grid_interval, profile_ci
-from ._rcompat import r_mean, r_pow, r_sum, r_var, seq_length
+from ._rcompat import r_log, r_mean, r_pow, r_sum, r_var, seq_length
 from ._validate import (
     MIN_EXCEEDANCES_GPD,
     RELIABLE_EXCEEDANCES,
@@ -83,15 +83,12 @@ def _gpd_nll(theta, excess):
 
 
 def _gpd_nll_legacy(theta, excess):
-    # evir's code with R's arithmetic (libm log, long-double sum)
+    # evir's code with R's arithmetic (libm log, long-double sum); for xi = 0
+    # R's -beta/xi is -Inf, so the point is infeasible
     xi, beta = (float(t) for t in theta)
-    bound = -beta / xi if xi != 0 else -math.copysign(math.inf, beta)  # R: -beta/0
-    if beta <= 0 or (xi <= 0 and max(excess) > bound):
+    if beta <= 0 or (xi <= 0 and (xi == 0 or max(excess) > -beta / xi)):
         return 1e6
-    try:
-        y = [math.log(1 + (xi * t) / beta) / xi for t in excess]
-    except (ValueError, ZeroDivisionError):
-        return math.nan
+    y = [r_log(1 + (xi * t) / beta) / xi for t in excess]
     return len(y) * math.log(beta) + (1 + xi) * r_sum(y)
 
 
@@ -229,6 +226,12 @@ def _tail_a(fit, p, tail: bool):
     return lam * (1 - p)
 
 
+def _above_threshold(fit, p, tail: bool) -> None:
+    if tail and p <= fit.p_less_thresh:
+        raise ValueError(f"p must be above p_less_thresh = {fit.p_less_thresh:.6g}: the tail "
+                         "estimator gives quantiles above the threshold only")
+
+
 def _quantile_se(a, xi, beta, varcov):
     """Delta-method standard error of ``u + beta * g(a, xi)``; NaN if the
     variance estimate is negative."""
@@ -245,20 +248,19 @@ def _g_legacy(a, xi):
 
 def _quantile_se_legacy(a, xi, beta, varcov, u):
     """evir's delta-method standard error of the quantile, with its bug: ``covar *
-    betavar`` in the cross term (B1). Where R stops (a negative variance) or
-    returns NaN (``u = 0``: it scales by the threshold), this raises."""
-    if u == 0:
-        raise ValueError("evir's Wald interval divides by the threshold, which is 0; "
-                         "use legacy=False")
+    betavar`` in the cross term (B1). It scales by the threshold ``u`` in IEEE
+    arithmetic, as R does; a negative or NaN variance raises, where R stops."""
     g = _g_legacy(a, xi)
     gd = (-(r_pow(a, -xi) - 1) / xi - r_pow(a, -xi) * math.log(a)) / xi
-    betahat, betavar, covar = beta / u, varcov[1, 1] / (u * u), varcov[0, 1] / u
-    qvar = (betavar * (g * g) + varcov[0, 0] * (betahat * betahat) * (gd * gd)
-            + 2 * covar * betavar * g * gd)
-    if qvar < 0:
-        raise ValueError("evir's estimate of the quantile variance is negative; "
-                         "use legacy=False")
-    return u * math.sqrt(qvar)
+    u = np.float64(u)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        betahat, betavar, covar = beta / u, varcov[1, 1] / (u * u), varcov[0, 1] / u
+        qvar = (betavar * (g * g) + varcov[0, 0] * (betahat * betahat) * (gd * gd)
+                + 2 * covar * betavar * g * gd)
+        if not qvar >= 0:
+            raise ValueError("evir's estimate of the quantile variance is negative or NaN "
+                             "(it divides by the threshold); use legacy=False")
+        return float(u * np.sqrt(qvar))
 
 
 # ================================================================ shape / quant
@@ -357,8 +359,9 @@ def _legacy_ci(pll, fit, a, est, xmax, extend, conf, like_num) -> CIResult:
         raise ValueError("evir's likelihood interval needs a positive threshold (its grid is "
                          "log-spaced from it); use legacy=False")
     xihat = float(fit.par_ests["xi"])
-    if xmax is None:
-        xmax = max(np.asarray(fit.data, float)) * extend
+    xmax = _xmax(fit, xmax, extend)
+    if not xmax > 0:
+        raise ValueError("evir's likelihood interval needs a positive xmax; use legacy=False")
     excess = [float(t) for t in (np.asarray(fit.data, float) - u)]
     xp = [math.exp(v) for v in seq_length(math.log(u), math.log(xmax), like_num)]
     parmax = [-vmmin(lambda th: pll(th, excess, a, u, xpi), [xihat]).value for xpi in xp]
@@ -368,12 +371,16 @@ def _legacy_ci(pll, fit, a, est, xmax, extend, conf, like_num) -> CIResult:
                     profile=pd.DataFrame({"x": xp, "loglik": parmax}))
 
 
+def _xmax(fit, xmax, extend) -> float:
+    """The right edge of evir's plot, where its interval grid ends."""
+    return float(np.max(fit.data)) * extend if xmax is None else float(xmax)
+
+
 def _display_points(fit, u, xmax, extend, like_num):
     """evir's plotting grid (``like_num`` points, log-spaced from the threshold
     to ``xmax``), where the profile is evaluated so that ``CIResult.profile``
     can be drawn; the interval itself does not depend on it."""
-    if xmax is None:
-        xmax = float(np.max(np.asarray(fit.data, float))) * extend
+    xmax = _xmax(fit, xmax, extend)
     if like_num and xmax > u > 0:
         return [float(z) for z in np.exp(seq_length(math.log(u), math.log(xmax), like_num))[1:]]
     return []
@@ -389,7 +396,7 @@ def _tail_ci(fit, a, est, nll_given, fallbacks, ci_p, xmax, extend, like_num) ->
     # (for the expected shortfall too)
     se = float(_quantile_se(a, xi, beta, fit.varcov))
     return profile_ci(Profile(nll_given, [xi], fallback_starts=fallbacks), est, lmax, ci_p, se,
-                      fallback_step=max(abs(est - u), 1e-8) * 0.1, lower_limit=u,
+                      fallback_step=(est - u) * 0.1, lower_limit=u,
                       display_points=_display_points(fit, u, xmax, extend, like_num))
 
 
@@ -405,9 +412,10 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     """Tail quantile (VaR) at probability ``p`` with a confidence interval.
 
     ``tail=True`` gives the quantile of the data's distribution (evir's
-    ``tailplot``), ``tail=False`` that of the excess distribution (evir's
-    ``plot.gpd``). ``ci_type`` is ``"likelihood"`` (profile likelihood) or
-    ``"wald"`` (delta method, :func:`gpd` fits only).
+    ``tailplot``; ``p`` must exceed ``fit.p_less_thresh``), ``tail=False``
+    that of the excess distribution (evir's ``plot.gpd``). ``ci_type`` is
+    ``"likelihood"`` (profile likelihood) or ``"wald"`` (delta method,
+    :func:`gpd` fits only).
 
     evip solves for the interval's endpoints; evir reads them off a grid of
     ``like_num`` points up to ``xmax`` (default ``extend * max(data)``), the
@@ -424,6 +432,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     if legacy:
         est = u + beta * _g_legacy(a, xi)
     else:
+        _above_threshold(fit, p, tail)
         est = u + beta * float(_g(a, xi))
 
     if ci_type == "wald":
@@ -433,7 +442,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
             se = _quantile_se_legacy(a, xi, beta, fit.varcov, u)
         else:
             se = float(_quantile_se(a, xi, beta, fit.varcov))
-        qq = stats.norm.ppf(1 - (1 - ci_p) / 2)
+        qq = float(stats.norm.ppf(1 - (1 - ci_p) / 2))
         return CIResult(est, est - qq * se, est + qq * se, ci_p, "wald", se=se)
 
     if legacy:
@@ -467,9 +476,10 @@ def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bo
     u, xi, beta = _params(fit)
     a = _tail_a(fit, p, tail)
     if legacy:
-        q = u + beta * ((a ** (-xi) - 1) / xi)
+        q = u + beta * _g_legacy(a, xi)
         est = q + (beta + xi * (q - u)) / (1 - xi)
         return _legacy_ci(_pll_s_legacy, fit, a, est, xmax, extend, ci_p, like_num)
+    _above_threshold(fit, p, tail)
     if xi >= 1:
         raise ValueError(f"expected shortfall is infinite for xi >= 1 (xi = {xi:.4g})")
     q = u + beta * float(_g(a, xi))
