@@ -4,13 +4,9 @@ A Python port of the R package **evir** (*Extreme Values in R*, v1.7-4).
 evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
 later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
 
-Status: **early work**, following [`PORT_PLAN.md`](PORT_PLAN.md). Done so far:
-datasets, the GEV/GPD distributions, `findthresh`, `decluster`, and the
-GPD / GEV / Gumbel fits with `riskmeasures`, and the exploratory tools
-(`emplot`, `meplot`, `qplot`, `hill`, `records`, `exindex`), threshold sweeps
-(`shape`, `quant`) and confidence intervals for tail quantiles, expected
-shortfall and return levels (`gpd_q`, `gpd_sfall`, `rlevel_gev`), and the
-point-process model `pot` with declustering.
+Status: the port is complete: every evir function and dataset, evir's plots
+(`evip.plot`, matplotlib) and [guides](#guides). [`PORT_PLAN.md`](PORT_PLAN.md)
+records how it was planned.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).

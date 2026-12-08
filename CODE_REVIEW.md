@@ -38,8 +38,66 @@ elsewhere:
 ## Status (updated 2026-12-08)
 
 **Fixed:** P1-1 (`1b2e588`), P1-2 (`b797650`), P1-3 (`ccf470f`), P1-4
-(`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`). Each fixed item below starts
-with a note on what was done. **Open:** P2-3 to P2-10 and the P3 list.
+(`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`); in round 2 (below:
+`4083945`, `37e4611`, `78b00b1` and the docs/tests commit after them) P2-3,
+P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15, and parts of
+P2-4 and P2-7. Each fixed item starts with a note on what was done.
+**Open:** P2-4 (non-converged profile points), P2-5, P2-7 (warning filters,
+fixture skips, long double), P2-8 to P2-10, P3-10 to P3-12, P3-14, P3-16.
+
+## Round 2: pruning (2026-12-08)
+
+Asked for: no filler, no bloat. Rule: no result may change. A "golden" dump of
+85 result groups (every public function in default and `legacy=True` mode,
+plus the data each plot draws, as hex floats) was compared after every step;
+everything stayed bit-identical except `riskmeasures`, changed on purpose
+(below). `src/evip` went from 3,616 to 3,282 lines (-334, -9 %):
+
+| module | before | after | | module | before | after |
+|---|---|---|---|---|---|---|
+| `tails` | 548 | 470 | | `_optim` | 358 | 326 |
+| `bmax` | 305 | 258 | | `_validate` | 102 | 71 |
+| `_rcompat` | 326 | 280 | | `eda` | 254 | 236 |
+| `_profile` | 172 | 135 | | `potpp` | 198 | 181 |
+| `bvpot` | 395 | 380 | | `plot` | 582 | 575 |
+
+What went:
+
+- **Duplicated machinery.** Two Nelder–Mead restart loops became
+  `_optim.nmmin_restarted`; two copies of R's numerical gradient became
+  `_rcompat.fmingr`; "invert the Hessian, or fill with NaN" in five fits became
+  `minimize_nll(...) -> (result, varcov)` via `inverse_hessian`, which owns the
+  warnings; `root_interval` and `bracket_scale` were folded into `profile_ci`
+  (one bracketing loop instead of two copies of the `brentq` call).
+- **Re-implemented likelihoods.** evir's profile likelihoods for `gpd.q`,
+  `gpd.sfall` and `rlevel.gev` are its GPD/GEV likelihoods with one parameter
+  substituted; `_pll_q_legacy`, `_pll_s_legacy` and `_rl_pll_legacy` now compute
+  that parameter and call `_gpd_nll_legacy` / `_gev_nll_legacy`.
+  `_gumbel_nll` is `_gev_nll` at ξ = 0.
+- **Repeated preambles.** `gev`/`gumbel` share extraction, checks and result
+  building; `tails` has `_params(fit)` and `_one_prob(p)` instead of six
+  copies of the same lines.
+- **Unused generality.** `spline`'s optional `n`, `xmin`, `xmax` (the default
+  `n` also disagreed with R, P3-1), array input to `ppoints`, `root_interval`'s
+  `upper_limit` and `max_doublings`, `_lowest`'s `w`, `__all__` in private
+  modules, `check_k_blocks` (one caller), `distributions._rng`.
+- **Dead code.** The `pd.Series` branch in `plot_rlevel_gev`, an `np.errstate`
+  around Python-float arithmetic, NaN filtering that `spline` already does, a
+  `delta = 0` in the PWM plotting positions, lambdas assigned to names.
+- **Filler text.** Docstrings that restated the code or announced a build
+  phase ("the plots follow in phase 7"). Public docstrings now say what a
+  caller needs and name the bug ids; `docs/differences.md` has the details.
+- **Tests.** `test_phase4.py` became `test_intervals.py` (with the `profile_ci`
+  unit tests); the lowess/acf tests joined `test_rcompat.py`; `test_bvpot`
+  uses the shared fixture loader.
+
+Intentional change: `riskmeasures` now computes the quantile with the same
+`expm1` form as `gpd_q`, so both give the same number (it moved by at most
+2.5e-16 relative).
+
+Left alone on purpose: everything under "Looks like bloat, but keep", and
+`scripts/build_notebooks.py` (925 lines), which is the guides' content rather
+than logic (P2-9).
 
 ---
 
@@ -179,12 +237,19 @@ change the bracketing heuristic. The `legacy` branches stay separate.
 
 ### P2-3 Two different functions called `_rpow` (verified, S)
 
+> **Fixed in `4083945`:** the scalar one is `_rcompat.r_pow` (bvpot imports it
+> from there); the array one, used only in `distributions`, is `_pow`.
+
 `distributions.py:33` is the array version (adds `+ 0.0` so `-0.0` behaves as in
 R); `pot.py:327` is a scalar `math.pow` wrapper (overflow gives `inf`, domain
 error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
 `_rcompat` with distinct names (`r_pow`, `r_pow_scalar`).
 
 ### P2-4 Optimiser plumbing is written twice (read, M)
+
+> **Mostly fixed in `4083945`:** one restart loop (`nmmin_restarted`), one
+> gradient (`fmingr`). Still open: profile points that hit `maxit` are not
+> counted or reported.
 
 - Restart loops: `minimize_nll` (`_optim.py:175`: up to 5 restarts, reltol 1e-13)
   and `Profile.__call__` (`_profile.py:75-119`: 3 restarts, reltol 1e-12,
@@ -205,6 +270,11 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 
 ### P2-6 Stale text from the phased build (verified, S)
 
+> **Fixed in round 2:** no stale "phase" text is left in the code, README or
+> `docs/differences.md` (the fixture file `phase4.json` keeps its name), the
+> README status is current, `PORT_PLAN.md` has a "historical" banner, a corrected B2
+> row and ordered bug ids. The version number is left to the next release.
+
 - "phase N" in code: `bvpot.py:16`, `pot.py:4`, `potpp.py:3`, `eda.py:4`,
   `bmax.py:3`, `utils.py:79`. In docs: `docs/differences.md:59,105,209,285` and
   the closing "Planned: Phase 8: guides" (`:296`); the plots and guides exist.
@@ -219,6 +289,10 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 - `pyproject.toml` `version = "0.0.1"` although all phases are complete.
 
 ### P2-7 Test hygiene (verified unless marked, S to M)
+
+> **Partly fixed:** `test_phase4.py` renamed (round 2), the unused `request`
+> argument removed, error paths tested (P1-4). The blanket warning filters,
+> skipped fixtures and the long-double dependence remain.
 
 - Blanket `filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")` as
   `pytestmark` in `test_bvpot.py:13`, `test_fits.py:23`, `test_phase4.py:15`,
@@ -270,6 +344,10 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 ---
 
 ## P3: nits (each S)
+
+> **Fixed in round 2:** 1 (`n` is required), 2, 3, 4, 5, 6 (`riskmeasures`
+> uses `_g`; with `p` checked to be in (0, 1) nothing warns), 7, 8, 9
+> (`bmax.RL_KEEP_CONF`), 13, 15. Open: 10, 11, 12, 14, 16.
 
 1. `_rcompat.spline` default `n` (`_rcompat.py:199-204`): verified against
    R 4.3.3, which evaluates `3 * length(x)` *after* collapsing ties (6 x values

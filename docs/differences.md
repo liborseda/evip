@@ -56,7 +56,7 @@ evir, but now warns, as evir's `gumbel` already did. `legacy=True` keeps
 * evir keys blocks by the string `paste(year - 1900, period)` and `tapply`
   sorts those keys as strings, so months come out as 0, 1, 10, 11, 2, …. For
   `gev` this only changes the order of `fit$data`, not the estimates; for
-  `exindex` (phase 3) it picks the wrong "first and last" blocks. evip uses
+  `exindex` it picks the wrong "first and last" blocks. evip uses
   chronological order; `legacy=True` reproduces the string order (C-locale
   collation).
 * evir converts the dates with `as.POSIXlt` **in the R session's time zone**.
@@ -67,7 +67,8 @@ evir, but now warns, as evir's `gumbel` already did. `legacy=True` keeps
 * evip's `gumbel` accepts calendar blocks too (evir's fails with them).
 
 ### `riskmeasures`
-* ξ = 0 uses the exponential limit for the quantile.
+* The quantile is computed as `gpd_q`'s estimate: with `expm1`, accurate for
+  small ξ, and with the exponential limit at ξ = 0 (evir divides by ξ).
 * The expected shortfall is `inf` for ξ ≥ 1, where it does not exist (evir
   returns a meaningless, often negative, number).
 * A warning is issued for `p ≤ p_less_thresh`, where the tail estimator
@@ -102,7 +103,7 @@ is short.)
 
 ### EDA return values
 evir's EDA functions draw and return (invisibly) a few vectors. evip returns
-everything as data, and the drawing comes in phase 7:
+everything as data, and `evip.plot` draws it:
 
 * `emplot` → DataFrame `x, y`.
 * `meplot` → DataFrame `threshold, mean_excess`.
@@ -211,7 +212,7 @@ digit. `legacy=True` keeps R's step.
   This applies with `legacy=True` too: evir's numbers for unsorted times are
   meaningless, and evir's own time series are always ordered.
 * `POTFit.gaps()` and `POTFit.residuals()` give the data of evir's
-  `plot.potd` diagnostics; the plots come in phase 7.
+  `plot.potd` diagnostics (`evip.plot.plot_pot` draws them).
 * evir prints a hint to rescale data when the threshold is above 10; evip
   does not need it.
 
@@ -319,7 +320,7 @@ message that names the cause instead of R's "initial parameters".
 * `decluster(series, run)` returns a `pandas.Series` indexed by time; gaps are
   in days for a `DatetimeIndex`. A plain array is accepted and treated as
   observed at times `0, 1, …` (R requires a `times` attribute). The
-  `picture` diagnostics move to the plotting module (phase 7). An unsorted
+  `picture` diagnostics are `evip.plot.plot_decluster`. An unsorted
   index is sorted by time with a warning (B18).
 
 * What `gpd` and the other fits reject (too few exceedances, NaN, infinities, …) is
@@ -335,6 +336,3 @@ message that names the cause instead of R's "initial parameters".
   for a *failed* fit. evip keeps the code as `fit.convergence` (`None` for
   `method="pwm"`, where no optimiser runs) and makes `fit.converged` a
   read-only `bool` (`True` for code 0, `None` when there is no code).
-
-## Planned
-Phase 8: guides. See `PORT_PLAN.md`.
