@@ -12,8 +12,6 @@ thresholds is ``F(x, y) ≈ 1 − V(z1, z2)``, where ``V`` is the logistic
 exponent measure ``V(x, y) = (x^(−1/α) + y^(−1/α))^α``, ``0 < α ≤ 1``
 (``α = 1``: independence, ``α → 0``: complete dependence). Points below a
 threshold are censored at it. This is McNeil's EVIS model, kept as is.
-
-The plot (``plot.gpdbiv``) follows in phase 7.
 """
 
 from __future__ import annotations
@@ -26,10 +24,10 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from ._optim import (ConvergenceMixin, invert_hessian, minimize_nll, nmmin, OptimResult,
+from ._optim import (ConvergenceMixin, OptimResult, inverse_hessian, minimize_nll, nmmin,
                      ses_from, vmmin)
-from ._rcompat import optimhess
-from .tails import GPDFit, _rpow, gpd
+from ._rcompat import r_pow
+from .tails import GPDFit, gpd
 
 __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
 
@@ -150,7 +148,7 @@ def _bv_nll_legacy(alpha, m, d):
     if alpha <= 0 or alpha >= 1 or s1 <= 0 or s2 <= 0:
         return 1e6
     l1, l2, u1, u2 = d["lambda1"], d["lambda2"], d["u1"], d["u2"]
-    p = _rpow
+    p = r_pow
 
     def Z(y, u, lam, xi, sig):
         return p(lam, -1) * p(1 + (xi * max(y - u, 0.0)) / sig, 1 / xi)
@@ -306,12 +304,7 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     if not legacy:
         # the relative step must keep α inside (0, 1)
         ndeps = np.minimum(ndeps, 0.5 * min(par[0], 1 - par[0]) * np.ones_like(par))
-    try:
-        hess = optimhess(fn, par, ndeps=ndeps)
-        varcov = invert_hessian(hess)
-    except FloatingPointError as e:
-        warnings.warn(f"Hessian could not be computed: {e}", RuntimeWarning, stacklevel=2)
-        varcov = np.full((par.size, par.size), np.nan)
+    varcov = inverse_hessian(fn, par, ndeps)
     ses = ses_from(varcov)
     names = ["xi", "beta"]
     if global_fit:
@@ -368,7 +361,7 @@ def interpret_gpdbiv(fit: GPDBivFit, x: float, y: float, *, legacy: bool | None 
     xi2, s2 = float(fit.par_ests2.iloc[0]), float(fit.par_ests2.iloc[1])
     a = fit.alpha
     if legacy:
-        p = _rpow
+        p = r_pow
 
         def marg(v, u, lam, xi, sig):
             return 1 - lam * p(1 + (xi * (v - u)) / sig, -1 / xi)

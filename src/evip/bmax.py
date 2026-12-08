@@ -1,22 +1,19 @@
-"""Block maxima: GEV and Gumbel fits and return levels (evir ``bmax.R``).
-
-The residual plots follow in phase 7.
-"""
+"""Block maxima: GEV and Gumbel fits and return levels (evir ``bmax.R``)."""
 
 from __future__ import annotations
 
 import math
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
-from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, nmmin, ses_from
-from ._profile import CIResult, Profile, bracket_scale, grid_interval, profile_ci
+from ._optim import ConvergenceMixin, minimize_nll, nmmin, ses_from
+from ._profile import CIResult, Profile, grid_interval, profile_ci
 from ._rcompat import r_mean, r_var
 from ._validate import (MIN_MAXIMA_GEV, MIN_MAXIMA_GUMBEL, RELIABLE_MAXIMA, check_conf,
-                        check_count, check_k_blocks, finite_values, warn_small)
+                        check_count, finite_values, warn_small)
 from .utils import as_series, block_maxima
 
 __all__ = ["GEVFit", "gev", "gumbel", "rlevel_gev"]
@@ -42,7 +39,7 @@ class GEVFit(ConvergenceMixin):
     convergence: int  # R's optim code (0 = success)
     nllh_final: float
     legacy: bool = False
-    dist: str = field(default="gev")
+    dist: str = "gev"
 
     def summary(self) -> str:
         lines = [f"{self.dist.upper()} fit to {self.n} "
@@ -65,21 +62,17 @@ class GEVFit(ConvergenceMixin):
     __str__ = summary
 
 
-def _maxima(data, block, legacy, warn_partial):
-    if block is None:
-        s = as_series(data)
-        return s.to_numpy(), None
-    n_all = len(as_series(data))
-    maxima, lengths = block_maxima(data, block, legacy=legacy)
-    if warn_partial and not isinstance(block, str) and lengths[-1] < block:
-        warnings.warn(f"final group contains only {lengths[-1]} observations",
-                      UserWarning, stacklevel=3)
-    return maxima, n_all
-
-
-def _checked_maxima(x, n_all, block, dist, legacy):
-    """The maxima to fit: NaN dropped (not with ``legacy``, where R fails), then checked."""
-    x = np.asarray(x, dtype=float)
+def _maxima(data, block, dist, legacy, warn_partial):
+    """``(maxima, n_all)``: the block maxima (``data`` if ``block`` is None),
+    NaN dropped unless ``legacy`` (R fails on them), checked."""
+    s = as_series(data)
+    x, n_all = s.to_numpy(), None
+    if block is not None:
+        n_all = len(s)
+        x, lengths = block_maxima(s, block, legacy=legacy)
+        if warn_partial and not isinstance(block, str) and lengths[-1] < block:
+            warnings.warn(f"final group contains only {lengths[-1]} observations",
+                          UserWarning, stacklevel=3)
     if not legacy:
         x = finite_values(x, "block maxima")
     minimum = 2 if legacy else (MIN_MAXIMA_GEV if dist == "gev" else MIN_MAXIMA_GUMBEL)
@@ -89,13 +82,11 @@ def _checked_maxima(x, n_all, block, dist, legacy):
         raise ValueError("all block maxima are equal; the distribution cannot be fitted")
     if dist == "gev" and not legacy:
         warn_small(x.size, RELIABLE_MAXIMA, "block maxima", stacklevel=4)
-    return x
+    return x, n_all
 
 
-def _start(x):
-    sigma0 = math.sqrt(6 * r_var(x)) / math.pi
-    mu0 = r_mean(x) - _EULER * sigma0
-    return sigma0, mu0
+def _sigma0(x):
+    return math.sqrt(6 * r_var(x)) / math.pi  # Gumbel moment estimate, evir's start
 
 
 # ------------------------------------------------------------ likelihoods
@@ -106,10 +97,10 @@ def _gev_nll(theta, x):
     z = (x - mu) / sigma
     if xi == 0:
         return x.size * math.log(sigma) + z.sum() + np.exp(-z).sum()
-    y = 1 + xi * z
-    if y.min() <= 0:
+    xz = xi * z
+    if xz.min() <= -1:
         return math.inf
-    ly = np.log1p(xi * z)
+    ly = np.log1p(xz)
     return x.size * math.log(sigma) + (1 + 1 / xi) * ly.sum() + np.exp(-ly / xi).sum()
 
 
@@ -129,11 +120,7 @@ def _gev_nll_legacy(theta, x):
 
 
 def _gumbel_nll(theta, x):
-    sigma, mu = theta
-    if sigma <= 0:
-        return math.inf
-    z = (x - mu) / sigma
-    return x.size * math.log(sigma) + z.sum() + np.exp(-z).sum()
+    return _gev_nll((0.0, *theta), x)
 
 
 def _gumbel_nll_legacy(theta, x):
@@ -148,68 +135,48 @@ def _gumbel_nll_legacy(theta, x):
 
 
 # ------------------------------------------------------------------ fits
-def gev(data, block: int | str | None = None, *, legacy: bool = False,
-        control: dict | None = None) -> GEVFit:
-    """Fit the GEV by maximum likelihood (evir ``gev``).
-
-    Parameters
-    ----------
-    data
-        Observations: block maxima if ``block`` is None, otherwise the raw
-        series (a Series with a ``DatetimeIndex`` for calendar blocks).
-    block
-        Block size (number of observations) or ``"semester"``,
-        ``"quarter"``, ``"month"``, ``"year"``.
-    legacy
-        Reproduce evir: R's default optimiser tolerance, evir's likelihood
-        (no ξ = 0 case, ``sigma = 0`` allowed), evir's block order and no
-        warning for a short last block.
-    control
-        Nelder–Mead settings (``reltol``, ``abstol``, ``maxit``, ...) as in
-        ``optim(control = )``.
-
-    Differences from evir by default: the optimum is found to high accuracy,
-    a short final block triggers a warning (as ``gumbel`` already does), and
-    calendar blocks keep chronological order. NaNs are ignored; at least 4
-    block maxima are needed (2 with ``legacy=True``) and a
-    :class:`~evip.SmallSampleWarning` is given below 15, since the likelihood is
-    often degenerate for so few. See ``docs/differences.md``.
-    """
-    x, n_all = _maxima(data, block, legacy, warn_partial=not legacy)
-    x = _checked_maxima(x, n_all, block, "gev", legacy)
-    sigma0, mu0 = _start(x)
-    nll = _gev_nll_legacy if legacy else _gev_nll
-    res, hess = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, mu0],
-                             legacy=legacy, control=control)
-    varcov = invert_hessian(hess) if hess is not None else np.full((3, 3), np.nan)
-    names = ["xi", "sigma", "mu"]
+def _result(x, n_all, block, legacy, dist, names, res, varcov) -> GEVFit:
     return GEVFit(n_all=n_all, n=x.size, data=x, block=block,
                   par_ests=pd.Series(res.par, index=names),
                   par_ses=pd.Series(ses_from(varcov), index=names),
                   varcov=varcov, convergence=res.convergence, nllh_final=res.value,
-                  legacy=legacy, dist="gev")
+                  legacy=legacy, dist=dist)
+
+
+def gev(data, block: int | str | None = None, *, legacy: bool = False,
+        control: dict | None = None) -> GEVFit:
+    """Fit the GEV by maximum likelihood (evir ``gev``).
+
+    ``data`` are block maxima if ``block`` is None, else the raw series and
+    ``block`` a block size or ``"semester"``, ``"quarter"``, ``"month"``,
+    ``"year"`` (these need a ``DatetimeIndex``). ``control`` is R's
+    ``optim(control = )``.
+
+    By default the optimum is found accurately, a short final block gives a
+    warning, calendar blocks stay chronological and NaNs are ignored; at least
+    4 maxima are needed, with a :class:`~evip.SmallSampleWarning` below 15.
+    ``legacy=True`` reproduces evir (``docs/differences.md``).
+    """
+    x, n_all = _maxima(data, block, "gev", legacy, warn_partial=not legacy)
+    sigma0 = _sigma0(x)
+    nll = _gev_nll_legacy if legacy else _gev_nll
+    res, varcov = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, r_mean(x) - _EULER * sigma0],
+                               legacy=legacy, control=control)
+    return _result(x, n_all, block, legacy, "gev", ["xi", "sigma", "mu"], res, varcov)
 
 
 def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
            control: dict | None = None) -> GEVFit:
     """Fit the Gumbel distribution (GEV with ξ = 0) by maximum likelihood.
 
-    Same arguments as :func:`gev`. evir's ``gumbel`` accepts only a numeric
-    block size; evip also allows calendar periods.
+    Same arguments as :func:`gev`; unlike evir, calendar blocks are allowed.
     """
-    x, n_all = _maxima(data, block, legacy, warn_partial=True)
-    x = _checked_maxima(x, n_all, block, "gumbel", legacy)
-    sigma0, mu0 = _start(x)
+    x, n_all = _maxima(data, block, "gumbel", legacy, warn_partial=True)
+    sigma0 = _sigma0(x)
     nll = _gumbel_nll_legacy if legacy else _gumbel_nll
-    res, hess = minimize_nll(lambda th: nll(th, x), [sigma0, mu0],
-                             legacy=legacy, control=control)
-    varcov = invert_hessian(hess) if hess is not None else np.full((2, 2), np.nan)
-    names = ["sigma", "mu"]
-    return GEVFit(n_all=n_all, n=x.size, data=x, block=block,
-                  par_ests=pd.Series(res.par, index=names),
-                  par_ses=pd.Series(ses_from(varcov), index=names),
-                  varcov=varcov, convergence=res.convergence, nllh_final=res.value,
-                  legacy=legacy, dist="gumbel")
+    res, varcov = minimize_nll(lambda th: nll(th, x), [sigma0, r_mean(x) - _EULER * sigma0],
+                               legacy=legacy, control=control)
+    return _result(x, n_all, block, legacy, "gumbel", ["sigma", "mu"], res, varcov)
 
 
 # ------------------------------------------------------------- return levels
@@ -243,24 +210,18 @@ def _return_level(xi, mu, sigma, pp):
 
 def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
                legacy: bool = False) -> CIResult:
-    """The ``k_blocks`` return level of a GEV fit with a profile-likelihood interval.
+    """The ``k_blocks`` return level (exceeded on average once in ``k_blocks``
+    blocks) of a GEV fit, with a profile-likelihood interval.
 
-    The return level is the level exceeded on average once every ``k_blocks``
-    blocks (the ``1 - 1/k_blocks`` quantile of the fitted GEV).
-
-    Differences from evir (``legacy=True`` reproduces evir, whose level is
-    fixed at 95%; ``conf`` then only sets the cut-off):
-
-    * B7: evir profiles the likelihood on the fixed grid
-      ``v * (0.5, 0.6, …, 4.5)`` around the estimate ``v`` and reads the interval
-      off a spline through it. The interval can be truncated at ``4.5 v`` or
-      coarse, and the grid makes no sense if ``v <= 0``. Each profile point is
-      also optimised with R's default tolerance from a fixed start. evip solves
-      for the endpoints exactly.
+    evip solves for the endpoints; evir reads them off a spline through the
+    grid ``v * (0.5, …, 4.5)`` around the estimate ``v`` (B7), which
+    ``legacy=True`` reproduces.
     """
     if fit.dist != "gev" or "xi" not in fit.par_ests.index:
         raise ValueError("Use this function after a GEV rather than a Gumbel fit")
-    k_blocks = check_k_blocks(k_blocks)
+    k_blocks = float(k_blocks)
+    if not (math.isfinite(k_blocks) and k_blocks > 1):
+        raise ValueError(f"k_blocks must be a number greater than 1, got {k_blocks:g}")
     conf = check_conf(conf)
     xi, sigma, mu = (float(fit.par_ests[k]) for k in ("xi", "sigma", "mu"))
     pp = 1 / k_blocks
@@ -268,14 +229,13 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
     if legacy:
         v = mu + (sigma / xi) * ((-math.log(1 - pp)) ** (-xi) - 1)
         overallmax = -fit.nllh_final
-        theta0 = [0.01, math.sqrt(6 * r_var(data)) / math.pi]
+        theta0 = [0.01, _sigma0(data)]
         tmp = [float(t) for t in data]
         rl = [v * c for c in _RL_GRID]
         parmax = [-nmmin(lambda th: _rl_pll_legacy(th, tmp, pp, r), theta0).value for r in rl]
-        lower, upper, _, _ = grid_interval(rl, parmax, overallmax, conf, keep_conf=0.9999)
-        prof = pd.DataFrame({"x": rl, "loglik": parmax})
+        lower, upper = grid_interval(rl, parmax, overallmax, conf, keep_conf=0.9999)
         return CIResult(v, lower, upper, conf, "likelihood", max_loglik=overallmax,
-                        profile=prof)
+                        profile=pd.DataFrame({"x": rl, "loglik": parmax}))
 
     v = _return_level(xi, mu, sigma, pp)
     yp = -math.log(1 - pp)
@@ -289,17 +249,17 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
             return _gev_nll((x, s, m), data)
         return f
 
-    sigma0 = math.sqrt(6 * r_var(data)) / math.pi
+    sigma0 = _sigma0(data)
     prof = Profile(nll_given, [xi, sigma], fallback_starts=([0.1, sigma0], [0.01, sigma0],
                                                             [-0.1, sigma0]))
-    lmax = -_gev_nll((xi, sigma, mu), data)
-    # delta-method standard error, used only to size the bracketing steps
+    # the delta-method standard error sizes the bracketing steps
     eps = 1e-6
     grad = np.array([
         (_return_level(xi + eps, mu, sigma, pp) - _return_level(xi - eps, mu, sigma, pp)) / (2 * eps),
         (_return_level(xi, mu, sigma + eps, pp) - _return_level(xi, mu, sigma - eps, pp)) / (2 * eps),
         1.0])
-    var = float(grad @ fit.varcov @ grad) if np.all(np.isfinite(fit.varcov)) else math.nan
-    scale = bracket_scale(math.sqrt(var) if var > 0 else math.nan, max(abs(v), sigma) * 0.1)
-    return profile_ci(prof, v, lmax, conf, scale,
+    var = float(grad @ fit.varcov @ grad)
+    return profile_ci(prof, v, -_gev_nll((xi, sigma, mu), data), conf,
+                      math.sqrt(var) if var > 0 else math.nan,
+                      fallback_step=max(abs(v), sigma) * 0.1,
                       display_points=[v * c for c in _RL_GRID])  # evir's grid, for drawing

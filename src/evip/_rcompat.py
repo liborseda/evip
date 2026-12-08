@@ -1,10 +1,5 @@
-"""Small, exact re-implementations of R functions whose behaviour evir's
-results depend on.
-
-These are internal: evir's numbers are only reproducible if helpers such as
-``ppoints``, ``seq(length=)``, ``optimHess`` and ``spline(method="fmm")``
-behave like R's, down to the formulas used.
-"""
+"""Exact ports of the R functions that evir's numbers depend on, down to the
+formulas R uses."""
 
 from __future__ import annotations
 
@@ -13,51 +8,33 @@ from collections.abc import Callable
 
 import numpy as np
 
-__all__ = ["ppoints", "seq_length", "r_mean", "r_var", "optimhess", "fmm_spline_coef",
-           "fmm_spline_eval", "spline"]
 
-
-def ppoints(n: int | np.ndarray) -> np.ndarray:
-    """R's ``ppoints``: plotting positions ``(i - a) / (n + 1 - 2a)``.
-
-    ``a = 3/8`` for ``n <= 10`` and ``1/2`` otherwise. If ``n`` is an array
-    (length > 1) its length is used, as in R.
-    """
-    arr = np.asarray(n)
-    if arr.ndim > 0 and arr.size > 1:
-        n = arr.size
-    else:
-        n = int(arr.reshape(-1)[0]) if arr.ndim else int(arr)
-    if n <= 0:
-        return np.empty(0)
-    a = 3.0 / 8.0 if n <= 10 else 0.5
+def ppoints(n: int) -> np.ndarray:
+    """R's ``ppoints(n)``: ``(i - a) / (n + 1 - 2a)``, ``a = 3/8`` if ``n <= 10``, else 1/2."""
+    a = 3 / 8 if n <= 10 else 0.5
     return (np.arange(1, n + 1) - a) / (n + 1 - 2 * a)
 
 
 def seq_length(start: float, stop: float, n: int) -> np.ndarray:
-    """R's ``seq(from, to, length.out = n)``, with R's exact arithmetic.
-
-    R computes ``c(from, from + (1:(n-2)) * ((to - from)/(n-1)), to)``; the
-    end points are exact. This matters where evir truncates the result
-    (``trunc(seq(...))`` in ``shape``, ``quant`` and ``hill``).
-    """
-    n = int(n)
-    if n < 0:
-        raise ValueError("n must be non-negative")
-    if n == 0:
-        return np.empty(0)
-    if n == 1:
-        return np.array([float(start)])
-    if n == 2:
-        return np.array([float(start), float(stop)])
-    if start == stop:
+    """R's ``seq(start, stop, length.out = n)``: ``start + i * by`` with exact end
+    points. evir truncates such sequences (``shape``, ``quant``, ``hill``), so
+    the last bit matters."""
+    if n <= 1:
         return np.full(n, float(start))
-    by = (stop - start) / (n - 1)
-    out = np.empty(n)
-    out[0] = start
-    out[1:-1] = start + np.arange(1, n - 1) * by
-    out[-1] = stop
+    out = start + np.arange(n) * ((stop - start) / (n - 1))
+    out[[0, -1]] = start, stop
     return out
+
+
+def r_pow(x: float, y: float) -> float:
+    """R's ``x^y`` for scalars: Inf on overflow and NaN on a domain error, where
+    ``math.pow`` raises."""
+    try:
+        return math.pow(x, y)
+    except OverflowError:
+        return math.inf
+    except ValueError:
+        return math.nan
 
 
 def r_mean(x) -> float:
@@ -76,8 +53,9 @@ def r_var(x) -> float:
     return math.fsum((x - m) ** 2) / (x.size - 1)
 
 
-def _num_grad(fn: Callable, p: np.ndarray, ndeps: np.ndarray) -> np.ndarray:
-    # R optim.c ``fmingr`` without bounds and with parscale = fnscale = 1.
+def fmingr(fn: Callable, p: np.ndarray, ndeps: np.ndarray) -> np.ndarray:
+    """R's numerical gradient for ``optim`` (``fmingr`` in optim.c, no bounds,
+    unit parscale): central differences with absolute steps ``ndeps``."""
     df = np.empty_like(p)
     x = p.copy()
     for i in range(p.size):
@@ -93,7 +71,7 @@ def _num_grad(fn: Callable, p: np.ndarray, ndeps: np.ndarray) -> np.ndarray:
     return df
 
 
-def optimhess(fn: Callable[[np.ndarray], float], par, ndeps: float | np.ndarray = 1e-3) -> np.ndarray:
+def optimhess(fn: Callable[[np.ndarray], float], par, ndeps=1e-3) -> np.ndarray:
     """R's ``optimHess`` (also what ``optim(..., hessian = TRUE)`` returns).
 
     The Hessian is the central difference, with *absolute* step ``ndeps``,
@@ -101,7 +79,7 @@ def optimhess(fn: Callable[[np.ndarray], float], par, ndeps: float | np.ndarray 
     step; the result is symmetrised. evir's standard errors are
     ``sqrt(diag(solve(H)))`` with this H, so they depend on the step.
     """
-    p = np.asarray(par, dtype=float).copy()
+    p = np.asarray(par, dtype=float)
     k = p.size
     nd = np.broadcast_to(np.asarray(ndeps, dtype=float), (k,)).copy()
     hess = np.empty((k, k))
@@ -109,27 +87,20 @@ def optimhess(fn: Callable[[np.ndarray], float], par, ndeps: float | np.ndarray 
     for i in range(k):
         eps = nd[i]
         dpar[i] = p[i] + eps
-        df1 = _num_grad(fn, dpar, nd)
+        df1 = fmingr(fn, dpar, nd)
         dpar[i] = p[i] - eps
-        df2 = _num_grad(fn, dpar, nd)
+        df2 = fmingr(fn, dpar, nd)
         hess[i, :] = (df1 - df2) / (2 * eps)
         dpar[i] = p[i]
     return 0.5 * (hess + hess.T)
 
 
-def fmm_spline_coef(x: np.ndarray, y: np.ndarray):
-    """Coefficients of the Forsythe, Malcolm & Moler cubic spline.
-
-    Port of ``fmm_spline`` in R's ``src/library/stats/src/splines.c``: the end
-    conditions match the third derivatives of cubics through the first and
-    last four points. Returns ``(b, c, d)`` such that on ``[x[i], x[i+1]]``
-    ``s(u) = y[i] + b[i] t + c[i] t^2 + d[i] t^3`` with ``t = u - x[i]``.
-    """
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
+def _fmm_spline_coef(x: np.ndarray, y: np.ndarray):
+    """``fmm_spline`` from R's splines.c (Forsythe, Malcolm & Moler end
+    conditions), for ``n >= 2`` points: ``(b, c, d)`` such that on
+    ``[x[i], x[i+1]]`` the spline is ``y[i] + b[i] t + c[i] t^2 + d[i] t^3``,
+    ``t = u - x[i]``."""
     n = x.size
-    if n < 2:
-        raise ValueError("need at least two points")
     b = np.zeros(n)
     c = np.zeros(n)
     d = np.zeros(n)
@@ -170,17 +141,6 @@ def fmm_spline_coef(x: np.ndarray, y: np.ndarray):
     return b, c, d
 
 
-def fmm_spline_eval(u, x, y, b, c, d) -> np.ndarray:
-    """Evaluate a spline from :func:`fmm_spline_coef` (R ``spline_eval``).
-
-    Outside ``[x[0], x[-1]]`` the end cubics are extrapolated, as in R.
-    """
-    u = np.asarray(u, dtype=float)
-    i = np.clip(np.searchsorted(x, u, side="right") - 1, 0, x.size - 1)
-    dx = u - x[i]
-    return y[i] + dx * (b[i] + dx * (c[i] + dx * d[i]))
-
-
 def _regularize_mean(x, y):
     # R ``regularize.values(x, y, ties = mean)``: sort by x, average ties.
     x = np.asarray(x, dtype=float)
@@ -196,29 +156,23 @@ def _regularize_mean(x, y):
     return ux, sums / counts
 
 
-def spline(x, y, n: int | None = None, xmin: float | None = None,
-           xmax: float | None = None) -> tuple[np.ndarray, np.ndarray]:
-    """R's ``spline(x, y, n, method = "fmm")`` for ``xout`` on a regular grid.
-
-    Returns ``(xout, yout)`` where ``xout = seq(xmin, xmax, length.out = n)``
-    (default ``n = 3 * length(x)``, computed before ties are collapsed, as in R).
-    """
-    if n is None:
-        n = 3 * np.asarray(x).size
+def spline(x, y, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """R's ``spline(x, y, n, method = "fmm")``: ``(xout, yout)`` at ``n`` equally
+    spaced points over the range of ``x``. As in R, NaN pairs are dropped and
+    the ``y`` of tied ``x`` averaged; outside the knots the end cubics extend."""
     xs, ys = _regularize_mean(x, y)
-    if xs.size < 1:
+    if xs.size == 0:
         raise ValueError("zero non-NA points")
-    xmin = xs[0] if xmin is None else xmin
-    xmax = xs[-1] if xmax is None else xmax
-    xout = seq_length(xmin, xmax, n)
+    xout = seq_length(xs[0], xs[-1], n)
     if xs.size == 1:
-        return xout, np.full(xout.size, ys[0])
-    b, c, d = fmm_spline_coef(xs, ys)
-    return xout, fmm_spline_eval(xout, xs, ys, b, c, d)
+        return xout, np.full(n, ys[0])
+    b, c, d = _fmm_spline_coef(xs, ys)
+    i = np.clip(np.searchsorted(xs, xout, side="right") - 1, 0, xs.size - 1)
+    dx = xout - xs[i]
+    return xout, ys[i] + dx * (b[i] + dx * (c[i] + dx * d[i]))
 
 
-# ------------------------------------------------------------------ lowess, acf
-def _lowest(x, y, n, xs, nleft, nright, w, userw, rw):
+def _lowest(x, y, n, xs, nleft, nright, userw, rw):
     # R's lowest() (src/library/stats/src/lowess.c); 0-based indices
     rng = x[n - 1] - x[0]
     h = max(xs - x[nleft], x[nright] - xs)
@@ -259,11 +213,11 @@ def lowess(x, y=None, f: float = 2 / 3, iter: int = 3, delta: float | None = Non
     o = np.argsort(x, kind="stable")
     x, y = x[o], y[o]
     n = x.size
+    if n < 2:
+        return x, y.copy()
     if delta is None:
         delta = 0.01 * (x[-1] - x[0])
     ys = np.empty(n)
-    if n < 2:
-        return x, y.copy()
     ns = max(2, min(n, int(f * n + 1e-7)))
     rw = np.ones(n)
     it = 1
@@ -277,7 +231,7 @@ def lowess(x, y=None, f: float = 2 / 3, iter: int = 3, delta: float | None = Non
                     nleft += 1
                     nright += 1
                     continue
-            v = _lowest(x, y, n, x[i], nleft, nright, None, it > 1, rw)
+            v = _lowest(x, y, n, x[i], nleft, nright, it > 1, rw)
             ys[i] = y[i] if v is None else v
             if last < i - 1:
                 denom = x[i] - x[last]

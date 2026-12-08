@@ -9,7 +9,6 @@ def test_ppoints(fixture):
     for case in fixture("rcompat")["ppoints"]:
         n = int(scalar(case["n"]))
         np.testing.assert_array_equal(rc.ppoints(n), num(case["p"]))
-        np.testing.assert_array_equal(rc.ppoints(np.arange(n) * 1.0), num(case["p"])) if n > 1 else None
 
 
 def test_seq_length_exact(fixture):
@@ -26,12 +25,6 @@ def test_spline_fmm(fixture):
         sx, sy = rc.spline(x, y, n=n)
         np.testing.assert_allclose(sx, num(case["sx"]), rtol=1e-14, atol=1e-14)
         np.testing.assert_allclose(sy, num(case["sy"]), rtol=1e-12, atol=1e-12)
-
-
-def test_spline_default_n():
-    x = [9, 7, 4, 2, 1]
-    sx, _ = rc.spline(x, [1, 3, 2, 5, 4])
-    assert sx.size == 15 and sx[0] == 1 and sx[-1] == 9
 
 
 def test_spline_reproduces_cubic():
