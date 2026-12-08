@@ -17,7 +17,7 @@ import pandas as pd
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
 from ._validate import (MIN_EXCEEDANCES_GPD, RELIABLE_EXCEEDANCES, SmallSampleWarning,
                         check_conf, check_count, check_prob, finite_values, warn_small)
-from ._profile import CIResult, Profile, chi2_cut, grid_interval, root_interval
+from ._profile import CIResult, Profile, bracket_scale, grid_interval, profile_ci
 from ._rcompat import r_mean, r_var, seq_length
 from scipy import stats
 
@@ -396,15 +396,31 @@ def _legacy_profile_grid(pll, fit, a, est, xmax, conf, like_num):
     return lower, upper, overallmax, prof
 
 
-def _display_grid(prof, fit, u, xmax, extend, like_num):
-    """Evaluate the profile on evir's grid (``like_num`` points, log-spaced
-    from the threshold to ``xmax``) so that ``CIResult.profile`` can be drawn;
-    the interval itself does not depend on it."""
+def _display_points(fit, u, xmax, extend, like_num):
+    """evir's plotting grid (``like_num`` points, log-spaced from the threshold
+    to ``xmax``), where the profile is evaluated so that ``CIResult.profile``
+    can be drawn; the interval itself does not depend on it."""
     if xmax is None:
         xmax = float(np.max(np.asarray(fit.data, float))) * extend
     if like_num and xmax > u > 0:
-        for z in np.exp(seq_length(math.log(u), math.log(xmax), like_num))[1:]:
-            prof(float(z))
+        return [float(z) for z in np.exp(seq_length(math.log(u), math.log(xmax), like_num))[1:]]
+    return []
+
+
+def _tail_ci(fit, a, est, nll_given, fallbacks, ci_p, xmax, extend, like_num) -> CIResult:
+    """Profile-likelihood interval (exact endpoints) for a function of the GPD
+    parameters of a tail fit. ``nll_given(z)`` is the negative log-likelihood
+    as a function of xi alone, with the quantity of interest fixed at ``z``."""
+    u = float(fit.threshold)
+    xi, beta = float(fit.par_ests["xi"]), float(fit.par_ests["beta"])
+    lmax = -_gpd_nll((xi, beta), np.asarray(fit.data, float) - u)
+    # delta-method standard error of the quantile; it only sizes the bracketing
+    # steps, so it serves the expected shortfall as well
+    se = float(_quantile_se(a, xi, beta, fit.varcov)) if np.all(np.isfinite(fit.varcov)) else math.nan
+    scale = bracket_scale(se, max(abs(est - u), 1e-8) * 0.1)
+    return profile_ci(Profile(nll_given, [xi], fallback_starts=fallbacks), est, lmax, ci_p, scale,
+                      lower_limit=u,
+                      display_points=_display_points(fit, u, xmax, extend, like_num))
 
 
 def _check_fit(fit):
@@ -483,14 +499,8 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
             return _gpd_nll((th, (z - u) / g), excess)
         return f
 
-    prof = Profile(nll_given, [xi], fallback_starts=([0.1], [0.5], [-0.1], [1.0]))
-    lmax = -_gpd_nll((xi, beta), excess)
-    se = float(_quantile_se(a, xi, beta, fit.varcov)) if np.all(np.isfinite(fit.varcov)) else math.nan
-    scale = se if math.isfinite(se) and se > 0 else max(abs(est - u), 1e-8) * 0.1
-    lower, upper = root_interval(prof, est, lmax, ci_p, scale, lower_limit=u)
-    _display_grid(prof, fit, u, xmax, extend, like_num)
-    return CIResult(est, lower, upper, ci_p, "likelihood", max_loglik=lmax,
-                    profile=prof.frame())
+    return _tail_ci(fit, a, est, nll_given, ([0.1], [0.5], [-0.1], [1.0]), ci_p, xmax, extend,
+                    like_num)
 
 
 def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bool = True,
@@ -534,11 +544,5 @@ def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bo
             return _gpd_nll((th, (1 - th) * (z - u) / g1), excess)
         return f
 
-    prof = Profile(nll_given, [xi], fallback_starts=([0.1], [0.5], [-0.1], [0.9]))
-    lmax = -_gpd_nll((xi, beta), excess)
-    se = float(_quantile_se(a, xi, beta, fit.varcov)) if np.all(np.isfinite(fit.varcov)) else math.nan
-    scale = se if math.isfinite(se) and se > 0 else max(abs(est - u), 1e-8) * 0.1
-    lower, upper = root_interval(prof, est, lmax, ci_p, scale, lower_limit=u)
-    _display_grid(prof, fit, u, xmax, extend, like_num)
-    return CIResult(est, lower, upper, ci_p, "likelihood", max_loglik=lmax,
-                    profile=prof.frame())
+    return _tail_ci(fit, a, est, nll_given, ([0.1], [0.5], [-0.1], [0.9]), ci_p, xmax, extend,
+                    like_num)

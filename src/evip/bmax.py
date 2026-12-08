@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, nmmin, ses_from
-from ._profile import CIResult, Profile, grid_interval, root_interval
+from ._profile import CIResult, Profile, bracket_scale, grid_interval, profile_ci
 from ._rcompat import r_mean, r_var
 from ._validate import (MIN_MAXIMA_GEV, MIN_MAXIMA_GUMBEL, RELIABLE_MAXIMA, check_conf,
                         check_count, check_k_blocks, finite_values, warn_small)
@@ -300,8 +300,6 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
         (_return_level(xi, mu, sigma + eps, pp) - _return_level(xi, mu, sigma - eps, pp)) / (2 * eps),
         1.0])
     var = float(grad @ fit.varcov @ grad) if np.all(np.isfinite(fit.varcov)) else math.nan
-    scale = math.sqrt(var) if var > 0 else max(abs(v), sigma) * 0.1
-    lower, upper = root_interval(prof, v, lmax, conf, scale)
-    for c in _RL_GRID:  # evir's grid, for drawing CIResult.profile
-        prof(v * c)
-    return CIResult(v, lower, upper, conf, "likelihood", max_loglik=lmax, profile=prof.frame())
+    scale = bracket_scale(math.sqrt(var) if var > 0 else math.nan, max(abs(v), sigma) * 0.1)
+    return profile_ci(prof, v, lmax, conf, scale,
+                      display_points=[v * c for c in _RL_GRID])  # evir's grid, for drawing
