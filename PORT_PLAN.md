@@ -123,6 +123,8 @@ built inside the reference script, so parity is still checked.
 | B16 | `gpdbiv` | Pairs the two series by position: dates ignored, unequal lengths silently recycled, one NaN makes the likelihood NaN | **done:** pair on common index, error on unequal lengths, drop NaN pairs |
 | B17 | `gpdbiv`, `interpret.gpdbiv` | ξ = 0 gives a wrong Fréchet transform (`(1+0)^Inf = 1`); `p12` computed as `1 − F1 − F2 + F12` loses digits | **done:** exponential limit; `p12 = p1 + p2 − V` |
 | B18 | `pot`, `decluster` | The span, the gaps and the clusters are taken from consecutive rows, so an unsorted time index silently gives numbers that depend on the row order (shuffled BMW exceedances: σ and μ change, ξ and β do not) | **done:** an unsorted index is sorted by time with a `UserWarning`; missing times are an error |
+| B19 | `pot`, `gpd` | Starting values: `pot` starts μ at 0 (`pot(danish + 1000, 1005)`: ξ = −0.56 instead of 0.63, "converged"); the moment start can lie outside the support, and for `pot` it is 0/0 when ξ0 = 0 (R stops) | **done:** μ0 from the observed rate; the exponential fit where the moment start is infeasible |
+| B20 | all ML fits | Nelder–Mead's first simplex (0.1 × the largest parameter in every direction) and `optimHess`'s step ignore the parameters' scales, so fits depend on the data's location and units: Siemens 20-day maxima + 1000 give ξ = 0.101 instead of 0.147; in units of 1e-3 the fit stays at its start | **done:** each parameter in its natural unit (1 for ξ, σ or β otherwise) for the simplex, restarts and Hessian step |
 
 ## 4. Phases
 

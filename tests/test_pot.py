@@ -6,8 +6,8 @@ import pytest
 from conftest import num, scalar
 
 from evip import load_dataset
-from evip.tails import gpd, gpd_q, gpd_sfall, riskmeasures
 from evip.potpp import pot
+from evip.tails import gpd, gpd_q, gpd_sfall, riskmeasures
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 
@@ -92,3 +92,24 @@ def test_pot_numeric_index():
     y = pd.Series(np.random.default_rng(2).pareto(3, 2000), index=np.arange(2000) * 0.5)
     f = pot(y, nextremes=100)
     assert f.span == pytest.approx(999.5) and f.n_exceed == 100
+
+
+def test_b19_b20_shifted_data_give_the_same_fit():
+    # R: pot(danish, threshold = 5) has xi = 0.631; pot(danish + 1000, threshold = 1005),
+    # the same model, gives xi = -0.5576134 and reports convergence
+    d = load_dataset("danish")
+    base, moved = pot(d, threshold=5), pot(d + 1000, threshold=1005)
+    assert moved.par_ests["xi"] == pytest.approx(base.par_ests["xi"], abs=1e-5)
+    assert moved.par_ests["sigma"] == pytest.approx(base.par_ests["sigma"], rel=1e-5)
+    np.testing.assert_allclose(moved.par_ses.to_numpy(), base.par_ses.to_numpy(), rtol=1e-4)
+    legacy = pot(d + 1000, threshold=1005, legacy=True)
+    assert legacy.par_ests["xi"] == pytest.approx(-0.5576134, abs=1e-7)
+
+
+def test_b19_zero_moment_shape():
+    # exceedances 1 (x10) and 9 (x6): mean^2 = variance, so evir's starting xi is 0, its
+    # location 0/0, and R stops ("non-finite value supplied by optim")
+    x = pd.Series([0.0] * 30 + [1.0] * 10 + [9.0] * 6)
+    assert pot(x, threshold=0).convergence == 0
+    with pytest.raises(ValueError, match="starting values"):
+        pot(x, threshold=0, legacy=True)

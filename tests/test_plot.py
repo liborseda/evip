@@ -10,8 +10,20 @@ matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from evip import (gev, gpd, gpd_q, gpdbiv, hill, interpret_gpdbiv, load_dataset,  # noqa: E402
-                  pgpd, pot, records, rlevel_gev, shape)
+from evip import (  # noqa: E402
+    gev,
+    gpd,
+    gpd_q,
+    gpdbiv,
+    hill,
+    interpret_gpdbiv,
+    load_dataset,
+    pgpd,
+    pot,
+    records,
+    rlevel_gev,
+    shape,
+)
 from evip import plot as P  # noqa: E402
 from evip._rcompat import lowess, ppoints  # noqa: E402
 

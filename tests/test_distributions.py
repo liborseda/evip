@@ -13,17 +13,24 @@ def _cases(fixture):
 
 
 def test_legacy_reproduces_r_exactly(fixture):
-    """legacy=True evaluates evir's literal formulas: same values, NaNs and Infs."""
+    """legacy=True evaluates evir's literal formulas in R's arithmetic: the same
+    values, NaNs and Infs, bit for bit."""
     for c in _cases(fixture):
         xi, loc, sc = scalar(c["xi"]), scalar(c["loc"]), scalar(c["scale"])
         for name, f in FUNCS.items():
             arg = num(c["p"] if name.startswith("q") else c["x"])
-            got = f(arg, xi, loc, sc, legacy=True)
-            # R and numpy pow() can differ by an ulp; the formulas divide by xi,
-            # which magnifies that by 1/|xi| when xi is tiny.
-            rtol = 1e-12 if abs(xi) > 1e-3 or xi == 0 else 1e-8
-            np.testing.assert_allclose(got, num(c[name]), rtol=rtol, atol=0,
-                                       equal_nan=True, err_msg=f"{name} xi={xi}")
+            np.testing.assert_array_equal(f(arg, xi, loc, sc, legacy=True), num(c[name]),
+                                          err_msg=f"{name} xi={xi}")
+
+
+def test_legacy_follows_r_pow_at_infinity():
+    # R: x <- c(-Inf, Inf); pgev(x, 0.3); dgev(x, -0.3); pgpd(x, -0.3); dgpd(x, 0.3)
+    # (R's ^ gives NaN for (-Inf)^non-integer and negative^Inf; C's pow does not)
+    x, nan, inf = np.array([-np.inf, np.inf]), np.nan, np.inf
+    np.testing.assert_array_equal(pgev(x, 0.3, legacy=True), [nan, 1])
+    np.testing.assert_array_equal(dgev(x, -0.3, legacy=True), [nan, nan])
+    np.testing.assert_array_equal(pgpd(x, -0.3, legacy=True), [-inf, nan])
+    np.testing.assert_array_equal(dgpd(x, 0.3, legacy=True), [nan, 0])
 
 
 def _gev_support(x, xi, mu, s):

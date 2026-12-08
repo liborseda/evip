@@ -14,9 +14,18 @@ from scipy import stats
 
 from ._optim import ConvergenceMixin, minimize_nll, ses_from, vmmin
 from ._profile import CIResult, Profile, grid_interval, profile_ci
-from ._rcompat import r_mean, r_pow, r_var, seq_length
-from ._validate import (MIN_EXCEEDANCES_GPD, RELIABLE_EXCEEDANCES, SmallSampleWarning,
-                        check_conf, check_count, check_prob, finite_values, warn_small)
+from ._rcompat import r_mean, r_pow, r_sum, r_var, seq_length
+from ._validate import (
+    MIN_EXCEEDANCES_GPD,
+    RELIABLE_EXCEEDANCES,
+    SmallSampleWarning,
+    check_conf,
+    check_count,
+    check_prob,
+    finite_values,
+    warn,
+    warn_small,
+)
 from .utils import findthresh
 
 __all__ = ["GPDFit", "gpd", "riskmeasures", "shape", "quant", "gpd_q", "gpd_sfall"]
@@ -74,7 +83,7 @@ def _gpd_nll(theta, excess):
 
 
 def _gpd_nll_legacy(theta, excess):
-    # evir's code with R's scalar maths (libm log, exactly rounded sum)
+    # evir's code with R's arithmetic (libm log, long-double sum)
     xi, beta = (float(t) for t in theta)
     bound = -beta / xi if xi != 0 else -math.copysign(math.inf, beta)  # R: -beta/0
     if beta <= 0 or (xi <= 0 and max(excess) > bound):
@@ -83,7 +92,7 @@ def _gpd_nll_legacy(theta, excess):
         y = [math.log(1 + (xi * t) / beta) / xi for t in excess]
     except (ValueError, ZeroDivisionError):
         return math.nan
-    return len(y) * math.log(beta) + (1 + xi) * math.fsum(y)
+    return len(y) * math.log(beta) + (1 + xi) * r_sum(y)
 
 
 def gpd(data, threshold: float | None = None, nextremes: int | None = None,
@@ -121,23 +130,25 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
     if np.ptp(excess) == 0:
         raise ValueError("all exceedances are equal; the GPD cannot be fitted")
     if method == "ml" and not legacy:
-        warn_small(nu, RELIABLE_EXCEEDANCES, "exceedances", stacklevel=3)
+        warn_small(nu, RELIABLE_EXCEEDANCES, "exceedances")
     xbar = r_mean(excess)
 
     if method == "ml":
         s2 = r_var(excess)
         xi0 = -0.5 * (((xbar * xbar) / s2) - 1)
         beta0 = 0.5 * xbar * (((xbar * xbar) / s2) + 1)
-        nll = _gpd_nll_legacy if legacy else _gpd_nll
-        res, varcov = minimize_nll(lambda th: nll(th, excess), [xi0, beta0],
-                                   legacy=legacy, control=control,
-                                   hessian=(information == "observed"))
+        nll, start = (_gpd_nll_legacy if legacy else _gpd_nll), [xi0, beta0]
+        if not legacy and not math.isfinite(_gpd_nll(start, excess)):
+            start = [0.0, xbar]  # B19: the moment estimate puts excesses outside the support
+        res, varcov = minimize_nll(lambda th: nll(th, excess), start, legacy=legacy,
+                                   control=control, hessian=(information == "observed"),
+                                   scale=lambda th: (1, th[1]))
         par = res.par
         convergence, nllh = res.convergence, res.value
-        if information == "expected":
-            xi, beta = par
-            one = (1 + xi) ** 2 / nu
-            two = (2 * (1 + xi) * beta ** 2) / nu
+        if information == "expected":  # R's x^2 is x * x
+            xi, beta = (float(v) for v in par)
+            one = (1 + xi) * (1 + xi) / nu
+            two = (2 * (1 + xi) * (beta * beta)) / nu
             cov = -((1 + xi) * beta) / nu
             varcov = np.array([[one, cov], [cov, two]])
     else:  # probability-weighted moments (Hosking & Wallis)
@@ -149,11 +160,12 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
         denom = nu * (1 - 2 * xi) * (3 - 2 * xi)
         if xi > 0.5:
             denom = math.nan
-            warnings.warn("Asymptotic standard errors not available for PWM method "
-                          "when xi > 0.5", RuntimeWarning, stacklevel=2)
-        one = (1 - xi) * (1 - xi + 2 * xi ** 2) * (2 - xi) ** 2
-        two = (7 - 18 * xi + 11 * xi ** 2 - 2 * xi ** 3) * beta ** 2
-        cov = beta * (2 - xi) * (2 - 6 * xi + 7 * xi ** 2 - 2 * xi ** 3)
+            warn("Asymptotic standard errors not available for PWM method when xi > 0.5",
+                 RuntimeWarning)
+        xi2 = xi * xi
+        one = (1 - xi) * (1 - xi + 2 * xi2) * ((2 - xi) * (2 - xi))
+        two = (7 - 18 * xi + 11 * xi2 - 2 * xi ** 3) * (beta * beta)
+        cov = beta * (2 - xi) * (2 - 6 * xi + 7 * xi2 - 2 * xi ** 3)
         varcov = np.array([[one, cov], [cov, two]]) / denom
         information = "expected"
         convergence, nllh = None, math.nan
@@ -178,8 +190,8 @@ def riskmeasures(fit, p) -> pd.DataFrame:
     p = np.atleast_1d(check_prob(p))
     u, xi, beta = _params(fit)
     if np.any(p <= fit.p_less_thresh):
-        warnings.warn("p at or below the threshold probability; the tail estimator "
-                      "is not valid there", RuntimeWarning, stacklevel=2)
+        warn("p at or below the threshold probability; the tail estimator is not valid there",
+             RuntimeWarning)
     q = u + beta * _g(_tail_a(fit, p, True), xi)
     es = np.full_like(q, math.inf) if xi >= 1 else (q + beta - xi * u) / (1 - xi)
     return pd.DataFrame({"p": p, "quantile": q, "sfall": es})
@@ -227,13 +239,26 @@ def _quantile_se(a, xi, beta, varcov):
         return np.sqrt(var)
 
 
-def _quantile_var_legacy(a, xi, beta, varcov, u):
-    """evir's delta-method variance of the quantile over ``u**2``, with its bug:
-    ``covar * betavar`` in the cross term (B1)."""
-    g = (a ** (-xi) - 1) / xi
-    gd = (-(a ** (-xi) - 1) / xi - a ** (-xi) * np.log(a)) / xi
-    betahat, betavar, covar = beta / u, varcov[1, 1] / u ** 2, varcov[0, 1] / u
-    return betavar * g ** 2 + varcov[0, 0] * betahat ** 2 * gd ** 2 + 2 * covar * betavar * g * gd
+def _g_legacy(a, xi):
+    return (r_pow(a, -xi) - 1) / xi
+
+
+def _quantile_se_legacy(a, xi, beta, varcov, u):
+    """evir's delta-method standard error of the quantile, with its bug: ``covar *
+    betavar`` in the cross term (B1). Where R stops (a negative variance) or
+    returns NaN (``u = 0``: it scales by the threshold), this raises."""
+    if u == 0:
+        raise ValueError("evir's Wald interval divides by the threshold, which is 0; "
+                         "use legacy=False")
+    g = _g_legacy(a, xi)
+    gd = (-(r_pow(a, -xi) - 1) / xi - r_pow(a, -xi) * math.log(a)) / xi
+    betahat, betavar, covar = beta / u, varcov[1, 1] / (u * u), varcov[0, 1] / u
+    qvar = (betavar * (g * g) + varcov[0, 0] * (betahat * betahat) * (gd * gd)
+            + 2 * covar * betavar * g * gd)
+    if qvar < 0:
+        raise ValueError("evir's estimate of the quantile variance is negative; "
+                         "use legacy=False")
+    return u * math.sqrt(qvar)
 
 
 # ================================================================ shape / quant
@@ -277,26 +302,22 @@ def quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: int = 5
     ci = check_conf(ci, "ci", allow_zero=True)
     n, nex, fits = _sweep(data, models, start, end, legacy)
     if p < 1 - nex.min() / n:
-        warnings.warn(f"p is below 1 - start/n = {1 - nex.min() / n:.5g}; "
-                      "estimates extrapolate below the threshold", RuntimeWarning, stacklevel=2)
+        warn(f"p is below 1 - start/n = {1 - nex.min() / n:.5g}; estimates extrapolate "
+             "below the threshold", RuntimeWarning)
     thresh = np.array([f.threshold for f in fits])
     xi = np.array([f.par_ests["xi"] for f in fits])
     beta = np.array([f.par_ests["beta"] for f in fits])
     if legacy:
         a = (n / nex) * (1 - p)
-        qest = thresh + beta * (a ** (-xi) - 1) / xi
+        qest = thresh + beta * np.array([_g_legacy(ai, xii) for ai, xii in zip(a, xi)])
     else:
         a = np.array([_tail_a(f, p, True) for f in fits])
         qest = thresh + beta * np.array([_g(ai, xii) for ai, xii in zip(a, xi)])
     if ci:
         qq = stats.norm.ppf(1 - (1 - ci) / 2)
         if legacy:
-            vc = np.array([f.varcov for f in fits])
-            qvar = _quantile_var_legacy(a, xi, beta, vc.transpose(1, 2, 0), thresh)
-            if np.min(qvar) < 0:
-                raise FloatingPointError("Conditioning problems lead to estimated negative "
-                                         "quantile variance")
-            se = thresh * np.sqrt(qvar)
+            se = np.array([_quantile_se_legacy(ai, xii, bi, f.varcov, ui)
+                           for ai, xii, bi, f, ui in zip(a, xi, beta, fits, thresh)])
         else:
             se = np.array([float(_quantile_se(ai, xii, bi, f.varcov))
                            for ai, xii, bi, f in zip(a, xi, beta, fits)])
@@ -332,6 +353,9 @@ def _legacy_ci(pll, fit, a, est, xmax, extend, conf, like_num) -> CIResult:
     """evir's interval: ``vmmin`` (R's BFGS) at ``like_num`` points from the
     threshold to ``xmax``, then :func:`grid_interval` (B6)."""
     u = fit.threshold
+    if not u > 0:  # R: seq() from log(threshold) fails
+        raise ValueError("evir's likelihood interval needs a positive threshold (its grid is "
+                         "log-spaced from it); use legacy=False")
     xihat = float(fit.par_ests["xi"])
     if xmax is None:
         xmax = max(np.asarray(fit.data, float)) * extend
@@ -398,7 +422,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     u, xi, beta = _params(fit)
     a = _tail_a(fit, p, tail)
     if legacy:
-        est = u + beta * ((a ** (-xi) - 1) / xi)
+        est = u + beta * _g_legacy(a, xi)
     else:
         est = u + beta * float(_g(a, xi))
 
@@ -406,10 +430,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
         if not isinstance(fit, GPDFit):
             raise TypeError("Wald method requires model be fitted with gpd (not pot)")
         if legacy:
-            qvar = _quantile_var_legacy(a, xi, beta, fit.varcov, u)
-            if qvar < 0:
-                raise FloatingPointError("Negative estimate of quantile variance")
-            se = u * math.sqrt(qvar)
+            se = _quantile_se_legacy(a, xi, beta, fit.varcov, u)
         else:
             se = float(_quantile_se(a, xi, beta, fit.varcov))
         qq = stats.norm.ppf(1 - (1 - ci_p) / 2)

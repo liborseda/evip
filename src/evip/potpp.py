@@ -9,8 +9,13 @@ import numpy as np
 import pandas as pd
 
 from ._optim import ConvergenceMixin, minimize_nll, ses_from
-from ._rcompat import r_mean, r_var
-from ._validate import MIN_EXCEEDANCES_POT, RELIABLE_EXCEEDANCES, check_count, warn_small
+from ._rcompat import r_mean, r_pow, r_sum, r_var
+from ._validate import (
+    MIN_EXCEEDANCES_POT,
+    RELIABLE_EXCEEDANCES,
+    check_count,
+    warn_small,
+)
 from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
 
 __all__ = ["POTFit", "pot"]
@@ -81,25 +86,27 @@ def _pp_nll(theta, exc, u, span):
         return math.inf
     z = (exc - mu) / sigma
     zu = (u - mu) / sigma
+    # np.exp: inf rather than OverflowError far from the data
     if xi == 0:
-        return span * math.exp(-zu) + exc.size * math.log(sigma) + z.sum()
+        return span * np.exp(-zu) + exc.size * math.log(sigma) + z.sum()
     if 1 + xi * zu <= 0 or (1 + xi * z).min() <= 0:
         return math.inf
     y = np.log1p(xi * z)
-    return (span * math.exp(-math.log1p(xi * zu) / xi) + exc.size * math.log(sigma)
+    return (span * np.exp(-math.log1p(xi * zu) / xi) + exc.size * math.log(sigma)
             + (1 / xi + 1) * y.sum())
 
 
 def _pp_nll_legacy(theta, exc, u, span):
+    # evir's code with R's arithmetic (libm log and pow, long-double sum)
     t1, t2, t3 = (float(t) for t in theta)
     try:
         if t2 <= 0 or min(1 + (t1 * (e - t3)) / t2 for e in exc) <= 0:
             return 1e6
         y = [math.log(1 + (t1 * (e - t3)) / t2) for e in exc]
-        term3 = (1 / t1 + 1) * math.fsum(y)
-        term1 = span * math.pow(1 + (t1 * (u - t3)) / t2, -1 / t1)
+        term3 = (1 / t1 + 1) * r_sum(y)
+        term1 = span * r_pow(1 + (t1 * (u - t3)) / t2, -1 / t1)
         term2 = len(y) * math.log(t2)
-    except (ValueError, ZeroDivisionError, OverflowError):
+    except (ValueError, ZeroDivisionError):
         return math.nan
     return term1 + term2 + term3
 
@@ -110,7 +117,7 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     """Fit the point-process model for exceedances of a threshold (evir ``pot``).
 
     ``data`` is a Series indexed by date (time unit: days) or by numeric time;
-    anything else is treated as observed at times ``0, 1, …`` (evir:
+    anything else is treated as observed at times ``1, …, n`` (evir:
     ``times = 1:n``). Give either ``threshold`` or ``nextremes``.
 
     ``run`` declusters the exceedances first (:func:`decluster`) and only the
@@ -158,19 +165,28 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     if np.ptp(exc_s.to_numpy()) == 0:
         raise ValueError("all exceedances are equal; the point-process model cannot be fitted")
     if not legacy:
-        warn_small(n_exceed, RELIABLE_EXCEEDANCES, "exceedances", stacklevel=3)
+        warn_small(n_exceed, RELIABLE_EXCEEDANCES, "exceedances")
     intensity = n_exceed / span
     exc = exc_s.to_numpy()
 
+    # starting values: moment estimates of the GPD of the excesses, mapped to
+    # the point process (beta = sigma rate^-xi); evir puts the location at 0
     xbar = r_mean(exc) - threshold
     s2 = r_var(exc)
     shape0 = -0.5 * (((xbar * xbar) / s2) - 1)
-    extra = ((len(exc) / span) ** (-shape0) - 1) / shape0
-    betahat = 0.5 * xbar * (((xbar * xbar) / s2) + 1)
-    scale0 = betahat / (1 + shape0 * extra)
-    nll = _pp_nll_legacy if legacy else _pp_nll
-    res, varcov = minimize_nll(lambda th: nll(th, exc, threshold, span),
-                               [shape0, scale0, 0.0], legacy=legacy, control=control)
+    with np.errstate(all="ignore"):  # R's arithmetic: shape0 = 0 gives NaN, not an exception
+        extra = float((r_pow(intensity, -shape0) - 1) / np.float64(shape0))
+        betahat = 0.5 * xbar * (((xbar * xbar) / s2) + 1)
+        scale0 = float(betahat / (1 + shape0 * np.float64(extra)))
+    if legacy:
+        nll, start = _pp_nll_legacy, [shape0, scale0, 0.0]
+    else:  # B19: the location matching the observed rate, or the exponential fit if the
+        # moment estimate puts exceedances outside the support (or shape0 = 0)
+        nll, start = _pp_nll, [shape0, scale0, threshold - scale0 * extra]
+        if not math.isfinite(_pp_nll(start, exc, threshold, span)):
+            start = [0.0, xbar, threshold + xbar * math.log(intensity)]
+    res, varcov = minimize_nll(lambda th: nll(th, exc, threshold, span), start,
+                               legacy=legacy, control=control, scale=lambda th: (1, th[1], th[1]))
     xi, sigma, mu = res.par
     beta = sigma + xi * (threshold - mu)
     return POTFit(n=n, period=period, data=exc_s, span=span, threshold=threshold,

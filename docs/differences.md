@@ -17,8 +17,12 @@ fixed path. Bug ids refer to `PORT_PLAN.md` §3.
   endpoint). evip returns density 0 and cdf 0 or 1 there.
 * Inside the support for ξ ≠ 0 the two agree; evip (via scipy) is the more
   accurate one where evir's closed forms cancel (tiny p, |ξ| near 0).
-* `legacy=True` evaluates evir's formulas literally, with R's `0^(-k) = +Inf`
-  rule for a negative-zero base (`qgev(1, legacy=True)` is `+Inf` as in R).
+* `legacy=True` evaluates evir's formulas literally in R's arithmetic (R's
+  `^`, which differs from C's `pow` for zero, negative and infinite
+  arguments, and libm's `exp` and `log`), so it returns R's values bit for
+  bit, NaN and Inf included (`qgev(1, legacy=True)` is `+Inf`,
+  `pgev(-Inf, 0.3, legacy=True)` NaN). It is elementwise Python, about
+  1.5 µs per value.
 * A non-positive scale gives NaN (evir: arbitrary values).
 
 ### Optimiser: evir's estimates are only partly converged
@@ -26,7 +30,7 @@ fixed path. Bug ids refer to `PORT_PLAN.md` §3.
 
 evir calls `optim()` with its defaults: Nelder–Mead, `reltol` 1.49e-8,
 `maxit` 500. That stops before the optimum: for `gpd(danish, threshold = 10)`
-evir gives ξ = 0.496806, while the maximum-likelihood estimate is 0.496985
+evir gives ξ = 0.496806, while the maximum-likelihood estimate is 0.49699
 (R itself with `reltol = 1e-14` agrees with evip to 1e-6).
 
 * evip ports R's Nelder–Mead (`_optim.nmmin`) line by line.
@@ -46,6 +50,45 @@ evir gives ξ = 0.496806, while the maximum-likelihood estimate is 0.496985
   uses the exponential likelihood there, and `log1p` for accuracy near 0.
 * Gumbel: σ = 0 excluded.
 * An infeasible point is `inf` (evir: the penalty `1e6`).
+
+### B19: starting values
+`pot`, `gpd`
+
+evir starts the fits from moment estimates of the GPD of the excesses.
+
+* `pot` puts the location μ at 0 whatever the data. Far from 0 the start is
+  so poor that Nelder–Mead stops at a wrong solution while reporting
+  success: `pot(danish + 1000, threshold = 1005)` gives ξ = −0.56, against
+  0.63 for `pot(danish, threshold = 5)`, the same model on shifted data.
+  evip starts μ where the starting ξ and β put the observed exceedance rate,
+  `u - sigma0 (rate^-xi0 - 1) / xi0`.
+* The moment estimate can put the largest excess beyond the upper end point
+  of its GPD (ξ0 < 0), so that evir's likelihood starts at its penalty, and
+  for `pot` it is undefined (0/0) when ξ0 is exactly 0: R stops ("non-finite
+  value supplied by optim"). In these cases evip starts from the exponential
+  fit (ξ = 0, β = mean excess).
+
+`legacy=True` keeps evir's starting values; where they make R stop, evip
+raises `ValueError`.
+
+### B20: data far from 0 or in small units
+All maximum-likelihood fits
+
+R's Nelder–Mead steps its first simplex by 0.1 times the largest parameter in
+every direction, and `optimHess` by 1e-3. Neither depends on the parameters'
+own scales, so evir's fits depend on where the data lie and on their units.
+For the 20-day maxima of Siemens returns (308 maxima), `gev` gives ξ = 0.147;
+for the same maxima + 1000 evir gives ξ = 0.101 (and reports convergence),
+and in units of 1e-3 (`1000 + maxima / 1000`) it stops at its starting
+value ξ = 0.1, with NaN standard errors.
+
+evip measures each parameter in its natural unit: 1 for ξ (and α in
+`gpdbiv`), the scale parameter σ or β for σ, β and μ. The simplex is
+centred on the starting point with steps of 0.1 units, each restart on the
+current solution in the units there, and the Hessian step is 1e-4 units at
+the optimum (B15). Fits are then the same, up to the optimiser's tolerance,
+however the data are shifted or scaled. `legacy=True` keeps R's simplex and
+step.
 
 ### B3: short final block
 `gev(x, block = k)` with `len(x) % k != 0` keeps a short last block, like
@@ -191,7 +234,8 @@ returns are hit hardest:
 | `pot(-bmw, 0.025, run = 5)` | 0.035 | 0.089 |
 | `pot(-siemens, 0.03, run = 10)` | 0.034 | 0.210 |
 
-evip's default uses a step relative to each parameter (1e-4 |θ|). A check:
+evip's default uses a step of 1e-4 in each parameter's natural unit (B20):
+1e-4 for ξ, 1e-4 σ for σ and μ, 1e-4 β for β. A check:
 the point-process likelihood factorises, so `pot`'s se(ξ) must equal `gpd`'s
 on the same exceedances; evip's does, evir's is less than half of it. Fits
 with parameters well above 1e-3 (`danish`, `nidd`) change only in the 4th
@@ -214,7 +258,7 @@ digit. `legacy=True` keeps R's step.
 * `POTFit.gaps()` and `POTFit.residuals()` give the data of evir's
   `plot.potd` diagnostics (`evip.plot.plot_pot` draws them).
 * evir prints a hint to rescale data when the threshold is above 10; evip
-  does not need it.
+  does not need it (B20).
 
 ### `gpdbiv` and `interpret_gpdbiv`
 The model is evir's (McNeil's EVIS) and is unchanged: GPD margins, Fréchet
@@ -228,8 +272,9 @@ joint distribution `F ≈ 1 − V(z1, z2)`, censoring at the thresholds.
   −log L = 203.607 and ξ2 = 0.357, while the optimum is 203.590 with
   ξ2 = 0.371. evip's default finds the optimum (a bounded Brent search for
   α alone; restarted Nelder–Mead for the joint fit) and computes the
-  Hessian with relative steps; standard errors of the scales change by
-  5–8 %. `method="BFGS"` or `"Nelder-Mead"` selects R's optimiser.
+  Hessian with steps in each parameter's natural unit (B20); the standard
+  errors of the margins change by 1–3 %. `method="BFGS"` or `"Nelder-Mead"`
+  selects R's optimiser.
   With `global_fit=False` the margins are evip's default `gpd` fits, so the
   estimated α differs from evir's in the 5th digit (evir's margins are
   under-converged).
@@ -308,6 +353,15 @@ evir's numbers are reproduced whenever evir returns any, degenerate ones
 included. A NaN that reaches evir's optimiser still stops the fit, with a
 message that names the cause instead of R's "initial parameters".
 
+Where evir's intervals fail, legacy mode raises `ValueError` with the reason
+instead of an R error or a NaN: a likelihood interval (`gpd_q`, `gpd_sfall`)
+for a threshold ≤ 0 (evir's grid is log-spaced from the threshold); no
+profile grid point near the maximum (R: `spline` finds "zero non-NA
+points"); a Wald interval for a threshold of 0 (evir divides by it) or with a
+negative variance estimate. By default an interval raises `ValueError` if the
+profile likelihood at the estimate is already below the cut-off, which means
+the fit is not at its maximum.
+
 ### Other API differences (no numerical change)
 
 * Data: evir documents `spto87` as daily log returns on the S&P 500. They
@@ -319,7 +373,8 @@ message that names the cause instead of R's "initial parameters".
 * `findthresh` raises `ValueError` for `ne` outside `1..n` (R returns `NA`).
 * `decluster(series, run)` returns a `pandas.Series` indexed by time; gaps are
   in days for a `DatetimeIndex`. A plain array is accepted and treated as
-  observed at times `0, 1, …` (R requires a `times` attribute). The
+  observed at times `0, 1, …` (R requires a `times` attribute); NaN
+  observations are dropped before the gaps are taken. The
   `picture` diagnostics are `evip.plot.plot_decluster`. An unsorted
   index is sorted by time with a warning (B18).
 

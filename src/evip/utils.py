@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import warnings
-
 import numpy as np
 import pandas as pd
 
-__all__ = ["findthresh", "decluster", "as_series", "time_gaps", "time_ordered",
-           "block_maxima"]
+from ._validate import warn
+
+__all__ = ["findthresh", "decluster", "block_maxima"]
 
 
 def findthresh(data, ne):
@@ -41,9 +40,13 @@ def findthresh(data, ne):
 def as_series(data) -> pd.Series:
     """Coerce data to a float Series.
 
-    A :class:`pandas.Series` keeps its index; anything else gets a
-    ``RangeIndex``, the equivalent of R's ``times = 1:n``.
+    A :class:`pandas.Series` or one-column DataFrame keeps its index; anything
+    else gets a ``RangeIndex``, the equivalent of R's ``times = 1:n``.
     """
+    if isinstance(data, pd.DataFrame):
+        if data.shape[1] != 1:
+            raise ValueError(f"data must be a single series, got {data.shape[1]} columns")
+        data = data.iloc[:, 0]
     if isinstance(data, pd.Series):
         return data.astype(float)
     return pd.Series(np.asarray(data, dtype=float).ravel())
@@ -56,14 +59,16 @@ def time_ordered(s: pd.Series, what: str = "data") -> pd.Series:
     clusters assume it; a pandas Series need not be. An unsorted index is
     sorted (stable, so equal times keep their order) with a ``UserWarning``,
     instead of silently giving numbers that depend on the row order (B18).
-    Missing times are an error.
+    Missing times, and an index that holds no times, are an error.
     """
+    if not (isinstance(s.index, pd.DatetimeIndex) or pd.api.types.is_numeric_dtype(s.index)):
+        raise TypeError(f"the {what} must be indexed by time: a DatetimeIndex or numbers, "
+                        f"not {type(s.index).__name__} of {s.index.dtype}")
     if s.index.hasnans:
         raise ValueError(f"the time index of the {what} contains missing values")
     if s.index.is_monotonic_increasing:
         return s
-    warnings.warn(f"the index of the {what} is not sorted in increasing order; "
-                  "sorting by time", UserWarning, stacklevel=3)
+    warn(f"the index of the {what} is not sorted in increasing order; sorting by time")
     return s.sort_index(kind="stable")
 
 
@@ -91,13 +96,13 @@ def decluster(series, run: float) -> pd.Series:
     ``series`` is normally the exceedances of a threshold, as a Series indexed
     by date (gaps in days) or by numeric time. A plain array is treated as
     observed at times ``0, 1, …``. R stops in that case, since it requires a
-    ``times`` attribute.
+    ``times`` attribute. NaN observations are ignored.
 
     Raises ``ValueError`` if there is at most one gap longer than ``run``
     (R: "Decluster parameter too large"). R's ``picture = TRUE`` is
     :func:`evip.plot.plot_decluster`.
     """
-    s = time_ordered(as_series(series), "series")
+    s = time_ordered(as_series(series), "series").dropna()
     if run is None or not np.isfinite(run):
         raise ValueError("run must be a finite number")
     gaps = time_gaps(s.index)
@@ -157,12 +162,12 @@ def block_maxima(data, block, *, legacy: bool = False):
     maxima = np.full(uniq.size, -np.inf)
     lengths = np.bincount(inv, minlength=uniq.size)
     if legacy:
-        np.maximum.at(maxima, inv, values)  # as R's max: one NaN makes the maximum NaN
+        with np.errstate(invalid="ignore"):  # as R's max: one NaN makes the maximum NaN
+            np.maximum.at(maxima, inv, values)
         return maxima, lengths
     np.fmax.at(maxima, inv, values)  # NaN observations are ignored
     seen = np.bincount(inv, weights=(~np.isnan(values)).astype(float), minlength=uniq.size) > 0
     if not seen.all():
-        warnings.warn(f"{int((~seen).sum())} block(s) have no valid observation and are dropped",
-                      UserWarning, stacklevel=2)
+        warn(f"{int((~seen).sum())} block(s) have no valid observation and are dropped")
         maxima, lengths = maxima[seen], lengths[seen]
     return maxima, lengths

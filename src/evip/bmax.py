@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -11,9 +10,17 @@ import pandas as pd
 
 from ._optim import ConvergenceMixin, minimize_nll, nmmin, ses_from
 from ._profile import CIResult, Profile, grid_interval, profile_ci
-from ._rcompat import r_mean, r_var
-from ._validate import (MIN_MAXIMA_GEV, MIN_MAXIMA_GUMBEL, RELIABLE_MAXIMA, check_conf,
-                        check_count, finite_values, warn_small)
+from ._rcompat import r_mean, r_pow, r_sum, r_var
+from ._validate import (
+    MIN_MAXIMA_GEV,
+    MIN_MAXIMA_GUMBEL,
+    RELIABLE_MAXIMA,
+    check_conf,
+    check_count,
+    finite_values,
+    warn,
+    warn_small,
+)
 from .utils import as_series, block_maxima
 
 __all__ = ["GEVFit", "gev", "gumbel", "rlevel_gev"]
@@ -71,8 +78,7 @@ def _maxima(data, block, dist, legacy, warn_partial):
         n_all = len(s)
         x, lengths = block_maxima(s, block, legacy=legacy)
         if warn_partial and not isinstance(block, str) and lengths[-1] < block:
-            warnings.warn(f"final group contains only {lengths[-1]} observations",
-                          UserWarning, stacklevel=3)
+            warn(f"final group contains only {lengths[-1]} observations")
     if not legacy:
         x = finite_values(x, "block maxima")
     minimum = 2 if legacy else (MIN_MAXIMA_GEV if dist == "gev" else MIN_MAXIMA_GUMBEL)
@@ -81,7 +87,7 @@ def _maxima(data, block, dist, legacy, warn_partial):
     if np.ptp(x) == 0:
         raise ValueError("all block maxima are equal; the distribution cannot be fitted")
     if dist == "gev" and not legacy:
-        warn_small(x.size, RELIABLE_MAXIMA, "block maxima", stacklevel=4)
+        warn_small(x.size, RELIABLE_MAXIMA, "block maxima")
     return x, n_all
 
 
@@ -105,16 +111,16 @@ def _gev_nll(theta, x):
 
 
 def _gev_nll_legacy(theta, x):
-    # evir's code, with R's scalar maths (libm pow/log, exactly rounded sum)
+    # evir's code with R's arithmetic: libm log and pow, long-double sums
     xi, sigma, mu = (float(t) for t in theta)
     try:
         y = [1 + (xi * (t - mu)) / sigma for t in x]
         if sigma < 0 or min(y) < 0:
             return 1e6
         term1 = len(y) * math.log(sigma)
-        term2 = math.fsum((1 + 1 / xi) * math.log(v) for v in y)
-        term3 = math.fsum(math.pow(v, -1 / xi) for v in y)
-    except (ValueError, ZeroDivisionError, OverflowError):
+        term2 = r_sum([(1 + 1 / xi) * math.log(v) for v in y])
+        term3 = r_sum([r_pow(v, -1 / xi) for v in y])
+    except (ValueError, ZeroDivisionError):
         return math.nan
     return term1 + term2 + term3
 
@@ -125,12 +131,12 @@ def _gumbel_nll(theta, x):
 
 def _gumbel_nll_legacy(theta, x):
     sigma, mu = (float(t) for t in theta)
-    y = [(t - mu) / sigma for t in x]
     if sigma < 0:
         return 1e6
     try:
-        return len(y) * math.log(sigma) + math.fsum(y) + math.fsum(math.exp(-v) for v in y)
-    except (ValueError, OverflowError):
+        y = [(t - mu) / sigma for t in x]
+        return len(y) * math.log(sigma) + r_sum(y) + r_sum([math.exp(-v) for v in y])
+    except (ValueError, ZeroDivisionError, OverflowError):
         return math.nan
 
 
@@ -161,7 +167,7 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
     sigma0 = _sigma0(x)
     nll = _gev_nll_legacy if legacy else _gev_nll
     res, varcov = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, r_mean(x) - _EULER * sigma0],
-                               legacy=legacy, control=control)
+                               legacy=legacy, control=control, scale=lambda th: (1, th[1], th[1]))
     return _result(x, n_all, block, legacy, "gev", ["xi", "sigma", "mu"], res, varcov)
 
 
@@ -175,7 +181,7 @@ def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
     sigma0 = _sigma0(x)
     nll = _gumbel_nll_legacy if legacy else _gumbel_nll
     res, varcov = minimize_nll(lambda th: nll(th, x), [sigma0, r_mean(x) - _EULER * sigma0],
-                               legacy=legacy, control=control)
+                               legacy=legacy, control=control, scale=lambda th: (th[0], th[0]))
     return _result(x, n_all, block, legacy, "gumbel", ["sigma", "mu"], res, varcov)
 
 
@@ -189,8 +195,8 @@ def _rl_pll_legacy(theta, x, pp, rl):
     # evir's profile likelihood: the GEV likelihood with mu given by the return level
     xi, sigma = float(theta[0]), float(theta[1])
     try:
-        mu = rl + (sigma * (1 - math.pow(-math.log(1 - pp), -xi))) / xi
-    except (ValueError, ZeroDivisionError, OverflowError):
+        mu = rl + (sigma * (1 - r_pow(-math.log(1 - pp), -xi))) / xi
+    except ZeroDivisionError:
         return math.nan
     return _gev_nll_legacy((xi, sigma, mu), x)
 
@@ -231,20 +237,22 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
                         profile=pd.DataFrame({"x": rl, "loglik": parmax}))
 
     v = _return_level(xi, mu, sigma, pp)
-    yp = -math.log(1 - pp)
 
     def nll_given(z):
         def f(theta):
             x, s = float(theta[0]), float(theta[1])
             if s <= 0:
                 return math.inf
-            m = z + s * math.log(yp) if x == 0 else z - s * (yp ** (-x) - 1) / x
+            try:
+                m = z - _return_level(x, 0.0, s, pp)
+            except OverflowError:  # the location would be -inf
+                return math.inf
             return _gev_nll((x, s, m), data)
         return f
 
     sigma0 = _sigma0(data)
     prof = Profile(nll_given, [xi, sigma], fallback_starts=([0.1, sigma0], [0.01, sigma0],
-                                                            [-0.1, sigma0]))
+                                                            [-0.1, sigma0]), scale=lambda th: (1, th[1]))
     # the delta-method standard error sizes the bracketing steps
     eps = 1e-6
     grad = np.array([

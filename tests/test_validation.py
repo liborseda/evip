@@ -204,3 +204,12 @@ def test_enough_data_does_not_warn_and_sweeps_do_not_either():
         evip.gpd(EXP, nextremes=15)
         evip.shape(EXP, models=3, start=5, end=50)     # sweeps go down to small k on purpose
         evip.gev(X30, block=10, legacy=True)           # legacy never warns about size
+
+
+def test_warnings_point_at_the_calling_line():
+    # raised two to four calls deep inside evip, attributed to this file
+    with pytest.warns((UserWarning, RuntimeWarning)) as rec:
+        evip.gev(evip.load_dataset("nidd.thresh"), block=50)          # short final block
+        evip.shape(EXP, models=3, start=5, end=50)                     # NaN standard errors
+    assert {UserWarning, RuntimeWarning} <= {w.category for w in rec}
+    assert {w.filename for w in rec} == {__file__}
