@@ -182,6 +182,7 @@ def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
 # ------------------------------------------------------------- return levels
 _RL_GRID = (0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 1, 1.1, 1.2, 1.25, 1.5, 1.75, 2,
             2.25, 2.5, 2.75, 3, 3.25, 3.5, 4.5)
+RL_KEEP_CONF = 0.9999  # evir drops grid points below this profile cut-off, then splines
 
 
 def _rl_pll_legacy(theta, x, pp, rl):
@@ -225,7 +226,7 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
         tmp = [float(t) for t in data]
         rl = [v * c for c in _RL_GRID]
         parmax = [-nmmin(lambda th: _rl_pll_legacy(th, tmp, pp, r), theta0).value for r in rl]
-        lower, upper = grid_interval(rl, parmax, overallmax, conf, keep_conf=0.9999)
+        lower, upper = grid_interval(rl, parmax, overallmax, conf, keep_conf=RL_KEEP_CONF)
         return CIResult(v, lower, upper, conf, "likelihood", max_loglik=overallmax,
                         profile=pd.DataFrame({"x": rl, "loglik": parmax}))
 
