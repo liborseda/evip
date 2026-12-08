@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
+from ._validate import (MIN_EXCEEDANCES_GPD, RELIABLE_EXCEEDANCES, SmallSampleWarning,
+                        check_conf, check_count, check_prob, finite_values, warn_small)
 from ._profile import CIResult, Profile, chi2_cut, grid_interval, root_interval
 from ._rcompat import r_mean, r_var, seq_length
 from scipy import stats
@@ -110,10 +112,12 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
     control
         Nelder–Mead settings, as ``optim(control = )``.
 
-    NaNs in ``data`` are dropped.
+    NaNs in ``data`` are dropped and infinite values are an error. At least 3
+    exceedances are needed (2 with ``legacy=True``), and a
+    :class:`~evip.SmallSampleWarning` is given below 15, since the ML fit is
+    often degenerate for so few.
     """
-    x = np.asarray(data, dtype=float).ravel()
-    x = x[~np.isnan(x)]
+    x = finite_values(data, "data")
     n = x.size
     if (threshold is None) == (nextremes is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes")
@@ -123,8 +127,12 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
     exceedances = x[x > threshold]
     excess = exceedances - threshold
     nu = excess.size
-    if nu < 2:
-        raise ValueError(f"only {nu} exceedances of threshold {threshold}")
+    check_count(nu, 2 if legacy else MIN_EXCEEDANCES_GPD, "GPD fit needs exceedances",
+                f" of threshold {threshold:g}")
+    if np.ptp(excess) == 0:
+        raise ValueError("all exceedances are equal; the GPD cannot be fitted")
+    if method == "ml" and not legacy:
+        warn_small(nu, RELIABLE_EXCEEDANCES, "exceedances", stacklevel=3)
     xbar = r_mean(excess)
     if method not in ("ml", "pwm"):
         raise ValueError("method must be 'ml' or 'pwm'")
@@ -189,7 +197,7 @@ def riskmeasures(fit, p) -> pd.DataFrame:
     negative number). A warning is issued for ``p <= p_less_thresh``, where
     the estimate extrapolates below the threshold.
     """
-    p = np.atleast_1d(np.asarray(p, dtype=float))
+    p = np.atleast_1d(check_prob(p))
     u = float(fit.threshold)
     xi = float(fit.par_ests["xi"])
     beta = float(fit.par_ests["beta"])
@@ -251,10 +259,11 @@ def _quantile_se_legacy(a, xi, beta, varcov, u):
 
 # ================================================================ shape / quant
 def _sweep(data, models, start, end, legacy):
-    x = np.asarray(data, dtype=float).ravel()
-    x = x[~np.isnan(x)]
+    x = finite_values(data, "data")
     nex = np.trunc(seq_length(min(end, x.size), start, models)).astype(int)
-    fits = [gpd(x, nextremes=int(k), information="expected", legacy=legacy) for k in nex]
+    with warnings.catch_warnings():  # sweeps go down to small k on purpose
+        warnings.simplefilter("ignore", SmallSampleWarning)
+        fits = [gpd(x, nextremes=int(k), information="expected", legacy=legacy) for k in nex]
     return x, nex, fits
 
 
@@ -267,6 +276,7 @@ def shape(data, models: int = 30, start: int = 15, end: int = 500, ci: float = 0
     DataFrame with ``exceedances`` (the requested count), ``threshold``,
     ``shape``, ``se``, ``lower`` and ``upper``.
     """
+    ci = check_conf(ci, "ci", allow_zero=True)
     x, nex, fits = _sweep(data, models, start, end, legacy)
     xi = np.array([f.par_ests["xi"] for f in fits])
     se = np.array([f.par_ses["xi"] for f in fits])
@@ -291,6 +301,10 @@ def quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: int = 5
       probability ``k/n``. With ties at the threshold the fit uses more
       exceedances than requested; evip uses the actual count.
     """
+    if np.ndim(p) != 0:
+        raise ValueError("One probability at a time please")
+    p = float(check_prob(p))
+    ci = check_conf(ci, "ci", allow_zero=True)
     x, nex, fits = _sweep(data, models, start, end, legacy)
     n = x.size
     if p < 1 - nex.min() / n:
@@ -427,6 +441,8 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     _check_fit(fit)
     if np.ndim(p) != 0:
         raise ValueError("One probability at a time please")
+    p = float(check_prob(p))
+    ci_p = check_conf(ci_p, "ci_p")
     if ci_type not in ("likelihood", "wald"):
         raise ValueError("ci_type must be 'likelihood' or 'wald'")
     u = float(fit.threshold)
@@ -489,6 +505,8 @@ def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bo
     _check_fit(fit)
     if np.ndim(p) != 0:
         raise ValueError("One probability at a time please")
+    p = float(check_prob(p))
+    ci_p = check_conf(ci_p, "ci_p")
     u = float(fit.threshold)
     xi, beta = float(fit.par_ests["xi"]), float(fit.par_ests["beta"])
     a = _tail_a(fit, p, tail)

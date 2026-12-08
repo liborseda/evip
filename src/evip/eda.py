@@ -16,6 +16,7 @@ from scipy import stats
 
 from ._rcompat import ppoints
 from .distributions import qgpd
+from ._validate import check_conf, check_prob
 from .utils import as_series, block_maxima, findthresh
 
 __all__ = ["emplot", "meplot", "qplot", "QPlot", "hill", "records", "exindex"]
@@ -137,6 +138,9 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
         raise ValueError("option must be 'alpha', 'xi' or 'quantile'")
     if option == "quantile" and p is None:
         raise ValueError("Input a value for the probability p")
+    if option == "quantile":
+        p = float(check_prob(p))
+    ci = check_conf(ci, "ci", allow_zero=True)
     x_all = _clean(data)
     ordered = np.sort(x_all)[::-1]
     ordered = ordered[ordered > 0]
@@ -190,7 +194,7 @@ def records(data, conf_level: float = 0.95) -> pd.DataFrame:
     new = np.concatenate([[True], record[1:] != record[:-1]])
     trial = i[new]
     expected, se = expected[new], se[new]
-    z = stats.norm.ppf(0.5 + conf_level / 2)
+    z = stats.norm.ppf(0.5 + check_conf(conf_level, "conf_level") / 2)
     return pd.DataFrame({"number": np.arange(1, trial.size + 1), "record": record[new],
                          "trial": trial, "expected": expected, "se": se,
                          "lower": np.maximum(expected - z * se, 1),

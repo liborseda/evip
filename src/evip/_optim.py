@@ -187,7 +187,12 @@ def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
     """
     ctrl = {} if legacy else {"reltol": 1e-13, "maxit": 20000}
     ctrl.update(control or {})
-    res = nmmin(fn, start, **ctrl)
+    try:
+        res = nmmin(fn, start, **ctrl)
+    except ValueError as e:  # R's "function cannot be evaluated at initial parameters"
+        raise ValueError("the likelihood cannot be evaluated at the starting values: the data "
+                         "are probably degenerate (too few observations, constant values or "
+                         "extreme ties)") from e
     if not legacy:
         for _ in range(5):  # restarts: a fresh simplex escapes NM stagnation
             again = nmmin(fn, res.par, **ctrl)

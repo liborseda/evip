@@ -141,7 +141,7 @@ def test_partial_block_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         gev(x, block=50, legacy=True)  # evir's gev is silent
-        gev(x, block=77)
+        gev(x, block=7)  # 22 even blocks: no partial-block or small-sample warning
 
 
 def test_riskmeasures(fixture):

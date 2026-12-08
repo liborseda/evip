@@ -128,6 +128,11 @@ def block_maxima(data, block, *, legacy: bool = False):
     the string key ``paste(year - 1900, period)``, so for example October comes
     before February. ``legacy=True`` reproduces that order (C-locale
     collation), as in ``docs/differences.md`` B4.
+
+    NaN observations are ignored, and blocks without a valid observation are
+    dropped with a warning. R's ``max`` would make a block's maximum NA, so
+    evir's fit then fails; ``legacy=True`` propagates NaN like R. ``lengths``
+    counts the rows of each block, NaN included.
     """
     s = as_series(data)
     values = s.to_numpy()
@@ -152,6 +157,14 @@ def block_maxima(data, block, *, legacy: bool = False):
         inv = np.arange(values.size) // size
         uniq = np.unique(inv)
     maxima = np.full(uniq.size, -np.inf)
-    np.maximum.at(maxima, inv, values)
     lengths = np.bincount(inv, minlength=uniq.size)
+    if legacy:
+        np.maximum.at(maxima, inv, values)  # as R's max: one NaN makes the maximum NaN
+        return maxima, lengths
+    np.fmax.at(maxima, inv, values)  # NaN observations are ignored
+    seen = np.bincount(inv, weights=(~np.isnan(values)).astype(float), minlength=uniq.size) > 0
+    if not seen.all():
+        warnings.warn(f"{int((~seen).sum())} block(s) have no valid observation and are dropped",
+                      UserWarning, stacklevel=2)
+        maxima, lengths = maxima[seen], lengths[seen]
     return maxima, lengths

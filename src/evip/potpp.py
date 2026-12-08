@@ -14,6 +14,7 @@ import pandas as pd
 
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
 from ._rcompat import r_mean, r_var
+from ._validate import (MIN_EXCEEDANCES_POT, RELIABLE_EXCEEDANCES, check_count, warn_small)
 from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
 
 __all__ = ["POTFit", "pot"]
@@ -132,11 +133,17 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     * a numeric (non-date) index is used in its own units; evir would read a
       numeric ``times`` attribute as seconds since 1970;
     * an index that is not sorted is sorted by time, with a warning (B18);
-      evir takes the span from the first and last rows, whatever their times.
+      evir takes the span from the first and last rows, whatever their times;
+    * at least 4 exceedances (after declustering) are needed, 2 with
+      ``legacy=True``, and a :class:`~evip.SmallSampleWarning` is given below
+      15, since the likelihood is often degenerate for so few.
     """
     s = time_ordered(as_series(data), "data")
     s = s[~s.isna()]
     n = len(s)
+    check_count(n, 2, "point-process fit needs observations")
+    if np.isinf(s.to_numpy()).any():
+        raise ValueError("data contain infinite values")
     idx = s.index
     if isinstance(idx, pd.DatetimeIndex):
         span = float((idx[-1] - idx[0]) / pd.Timedelta(days=1))
@@ -145,6 +152,8 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
         span = float(n - 1)
     else:
         span = float(idx[-1] - idx[0])
+    if not span > 0:
+        raise ValueError("the observations span no time (all times are equal)")
     period = (s.index[0], s.index[-1])
     if (threshold is None) == (nextremes is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes")
@@ -153,10 +162,19 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     threshold = float(threshold)
     exc_s = s[s > threshold]
     n_exceed = len(exc_s)
+    minimum = 2 if legacy else MIN_EXCEEDANCES_POT
+    check_count(n_exceed, minimum, "point-process fit needs exceedances",
+                f" of threshold {threshold:g}")
     p_less = 1 - n_exceed / n
     if run is not None:
         exc_s = decluster(exc_s, run)
         n_exceed = len(exc_s)
+        check_count(n_exceed, minimum, "point-process fit needs exceedances",
+                    f" after declustering with run = {run:g}")
+    if np.ptp(exc_s.to_numpy()) == 0:
+        raise ValueError("all exceedances are equal; the point-process model cannot be fitted")
+    if not legacy:
+        warn_small(n_exceed, RELIABLE_EXCEEDANCES, "exceedances", stacklevel=3)
     intensity = n_exceed / span
     exc = exc_s.to_numpy()
 
