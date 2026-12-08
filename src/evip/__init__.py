@@ -8,6 +8,7 @@ evir accept ``legacy=True`` to reproduce evir. See ``docs/differences.md``.
 """
 
 from ._profile import CIResult
+from ._validate import SmallSampleWarning
 from .bmax import GEVFit, gev, gumbel, rlevel_gev
 from .bvpot import GPDBivFit, gpdbiv, interpret_gpdbiv
 from .datasets import dataset_info, list_datasets, load_dataset
@@ -25,5 +26,5 @@ __all__ = [
     "gpd", "GPDFit", "riskmeasures", "gev", "gumbel", "GEVFit",
     "emplot", "meplot", "qplot", "hill", "records", "exindex",
     "shape", "quant", "gpd_q", "gpd_sfall", "rlevel_gev", "CIResult", "pot", "POTFit",
-    "gpdbiv", "interpret_gpdbiv", "GPDBivFit",
+    "gpdbiv", "interpret_gpdbiv", "GPDBivFit", "SmallSampleWarning",
 ]

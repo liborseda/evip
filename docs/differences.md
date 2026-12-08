@@ -275,6 +275,38 @@ evaluated `profile` points for plotting). It unpacks as
 `shape` and `quant` return DataFrames (evir: a matrix, returned invisibly
 after plotting).
 
+### Input checks
+evir lets bad input run into R errors (`var` of one value, `optim` "cannot be
+evaluated at initial parameters") or into degenerate fits that look like
+results. evip raises `ValueError` with a message that says what is wrong
+(`evip/_validate.py`), and warns for samples that are small but not hopeless.
+
+| Input | evir | evip |
+|---|---|---|
+| fewer block maxima than parameters + 1 (`gev`: 4, `gumbel`: 3) | a degenerate fit (σ ≈ 0, no standard errors) or an R error | `ValueError` |
+| fewer exceedances than parameters + 1 (`gpd`: 3, `pot`: 4; `pot` counts after declustering) | as above | `ValueError` |
+| 4 to 14 block maxima (`gev`) or exceedances (`gpd`, `pot`) | a fit, often degenerate | the fit and a `SmallSampleWarning` (a `UserWarning` subclass: `warnings.simplefilter("ignore", evip.SmallSampleWarning)`); `shape` and `quant` sweeps do not warn |
+| all block maxima or all exceedances equal | R error | `ValueError` |
+| `±Inf` in the data | NaN likelihood, R error | `ValueError` |
+| NaN in the data | dropped by `sort` in most functions; `max` makes a block's maximum NA and the fit fails | ignored; `block_maxima` ignores NaN observations and drops blocks with none, with a warning |
+| a probability `p` not strictly in (0, 1) (`riskmeasures`, `quant`, `gpd_q`, `gpd_sfall`, `hill`) | NaN or ±Inf rows | `ValueError` |
+| a confidence level not in (0, 1): `conf`, `ci_p`, `conf_level` (`ci` may also be 0 for "no interval", as in evir) | NaN, or an overflow | `ValueError` |
+| `k_blocks <= 1` in `rlevel_gev` | `log(0)` | `ValueError` |
+| an unsorted time index | meaningless numbers (B18) | sorted with a warning |
+
+The sample-size limits come from a small simulation (40 samples per size,
+Gumbel and GEV data with ξ = ±0.2, exponential and Pareto data for the GPD): a
+fit counts as degenerate if σ < 1e-3 times the data's standard deviation, a
+standard error is not finite, or |ξ| > 3. At 3 block maxima 93-95% of GEV fits
+were degenerate (68-78% at 4, 12-25% at 8, 0-3% at 15; Gumbel fits never); for
+the GPD 70-78% at 3 exceedances, 17-28% at 10 and 0-12% at 15.
+
+With `legacy=True` only the inputs that make evir fail are rejected (fewer than
+2 maxima or exceedances, equal values, infinities, an unsorted index), so that
+evir's numbers are reproduced whenever evir returns any, degenerate ones
+included. A NaN that reaches evir's optimiser still stops the fit, with a
+message that names the cause instead of R's "initial parameters".
+
 ### Other API differences (no numerical change)
 
 * Data: evir documents `spto87` as daily log returns on the S&P 500. They
@@ -290,7 +322,8 @@ after plotting).
   `picture` diagnostics move to the plotting module (phase 7). An unsorted
   index is sorted by time with a warning (B18).
 
-* `gpd` drops NaNs and raises `ValueError` with fewer than 2 exceedances.
+* What `gpd` and the other fits reject (too few exceedances, NaN, infinities, …) is
+  listed under "Input checks" above.
 * If the numerical Hessian cannot be computed, or is singular, evip returns
   NaN standard errors with a warning; R stops with an error.
 * Fit results are dataclasses (`GPDFit`, `GEVFit`, `POTFit`, `GPDBivFit`) with

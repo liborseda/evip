@@ -15,6 +15,8 @@ import pandas as pd
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, nmmin, ses_from
 from ._profile import CIResult, Profile, grid_interval, root_interval
 from ._rcompat import r_mean, r_var
+from ._validate import (MIN_MAXIMA_GEV, MIN_MAXIMA_GUMBEL, RELIABLE_MAXIMA, check_conf,
+                        check_count, check_k_blocks, finite_values, warn_small)
 from .utils import as_series, block_maxima
 
 __all__ = ["GEVFit", "gev", "gumbel", "rlevel_gev"]
@@ -73,6 +75,21 @@ def _maxima(data, block, legacy, warn_partial):
         warnings.warn(f"final group contains only {lengths[-1]} observations",
                       UserWarning, stacklevel=3)
     return maxima, n_all
+
+
+def _checked_maxima(x, n_all, block, dist, legacy):
+    """The maxima to fit: NaN dropped (not with ``legacy``, where R fails), then checked."""
+    x = np.asarray(x, dtype=float)
+    if not legacy:
+        x = finite_values(x, "block maxima")
+    minimum = 2 if legacy else (MIN_MAXIMA_GEV if dist == "gev" else MIN_MAXIMA_GUMBEL)
+    detail = "" if n_all is None else f" ({n_all} observations, block={block!r})"
+    check_count(x.size, minimum, f"{dist.upper()} fit to block maxima", detail)
+    if np.ptp(x) == 0:
+        raise ValueError("all block maxima are equal; the distribution cannot be fitted")
+    if dist == "gev" and not legacy:
+        warn_small(x.size, RELIABLE_MAXIMA, "block maxima", stacklevel=4)
+    return x
 
 
 def _start(x):
@@ -153,10 +170,13 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
 
     Differences from evir by default: the optimum is found to high accuracy,
     a short final block triggers a warning (as ``gumbel`` already does), and
-    calendar blocks keep chronological order. See ``docs/differences.md``.
+    calendar blocks keep chronological order. NaNs are ignored; at least 4
+    block maxima are needed (2 with ``legacy=True``) and a
+    :class:`~evip.SmallSampleWarning` is given below 15, since the likelihood is
+    often degenerate for so few. See ``docs/differences.md``.
     """
     x, n_all = _maxima(data, block, legacy, warn_partial=not legacy)
-    x = np.asarray(x, dtype=float)
+    x = _checked_maxima(x, n_all, block, "gev", legacy)
     sigma0, mu0 = _start(x)
     nll = _gev_nll_legacy if legacy else _gev_nll
     res, hess = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, mu0],
@@ -178,7 +198,7 @@ def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
     block size; evip also allows calendar periods.
     """
     x, n_all = _maxima(data, block, legacy, warn_partial=True)
-    x = np.asarray(x, dtype=float)
+    x = _checked_maxima(x, n_all, block, "gumbel", legacy)
     sigma0, mu0 = _start(x)
     nll = _gumbel_nll_legacy if legacy else _gumbel_nll
     res, hess = minimize_nll(lambda th: nll(th, x), [sigma0, mu0],
@@ -240,6 +260,8 @@ def rlevel_gev(fit: GEVFit, k_blocks: float = 20, conf: float = 0.95, *,
     """
     if fit.dist != "gev" or "xi" not in fit.par_ests.index:
         raise ValueError("Use this function after a GEV rather than a Gumbel fit")
+    k_blocks = check_k_blocks(k_blocks)
+    conf = check_conf(conf)
     xi, sigma, mu = (float(fit.par_ests[k]) for k in ("xi", "sigma", "mu"))
     pp = 1 / k_blocks
     data = np.asarray(fit.data, dtype=float)
