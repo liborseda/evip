@@ -26,13 +26,8 @@ def _kw(c):
 
 
 @pytest.fixture(scope="module")
-def cases(request):
-    import json
-    from pathlib import Path
-    p = Path(__file__).parent / "reference" / "fixtures" / "bvpot.json"
-    if not p.exists():
-        pytest.skip("fixture bvpot.json missing")
-    return json.loads(p.read_text())["gpdbiv"]
+def cases(fixture):
+    return fixture("bvpot")["gpdbiv"]
 
 
 def _check(f, r, rel_par=1e-10, rel_se=1e-8):

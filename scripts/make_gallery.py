@@ -4,7 +4,7 @@ import sys, time, warnings
 warnings.simplefilter("ignore")
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from evip import *
+from evip import gev, gpd, gpdbiv, load_dataset, pot
 from evip import plot as P
 out = sys.argv[1]
 danish = load_dataset("danish"); bmw = load_dataset("bmw"); sie = load_dataset("siemens")

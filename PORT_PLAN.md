@@ -1,5 +1,9 @@
 # evip: port plan
 
+> Historical: the plan the port followed; all of it is done. For the current
+> state see the README, `docs/differences.md` (every deviation from evir) and
+> `CLAUDE.md` (how the code is organised).
+
 Port of **evir 1.7-4** (CRAN, 2018-03-20) to Python. evir is the R port of
 version 3 of McNeil's S-PLUS library EVIS; the original EVIS source is not
 available, so evir is the reference implementation.
@@ -102,22 +106,22 @@ built inside the reference script, so parity is still checked.
 | # | Where | Issue | Proposal |
 |---|---|---|---|
 | B1 | `gpd.q` (Wald CI), `quant` | Delta-method cross term uses `betavar` where it should use `betahat`: `2*covar*betavar*g*g'` vs the correct `2*covar*betahat*g*g'`. **Every Wald quantile CI from `quant` and `gpd.q(ci.type="wald")` is wrong.** Verified in R on `danish`, u = 10, p = 0.999: evir's se 33.78 vs 25.52 from the direct delta method (gradient' V gradient), about 32% too wide. | **done** (`legacy=True` reproduces R) |
-| B2 | `dgev pgev qgev dgpd pgpd qgpd`, all likelihoods | No ξ = 0 case (division by ξ); `dgpd`/`pgpd`/`pgev` don't respect the support | **done for distributions** (limits + support, `legacy=True`); likelihoods in phase 2 |
+| B2 | `dgev pgev qgev dgpd pgpd qgpd`, all likelihoods | No ξ = 0 case (division by ξ); `dgpd`/`pgpd`/`pgev` don't respect the support | **done:** distributions (limits + support) and likelihoods; `legacy=True` reproduces evir |
 | B3 | `gev` vs `gumbel` with numeric `block` | `gev` silently keeps a short last block, `gumbel` warns about it | **done:** warn in both |
-| B4 | `gev`, `exindex` with calendar `block` | Groups are keyed by `paste(year, month)` strings, so `tapply` orders them **lexicographically** ("73 10" < "73 2"; year 100 (=2000) < 99). `exindex` then drops the "first and last" block to estimate block length r, which are the wrong blocks. | group chronologically |
+| B4 | `gev`, `exindex` with calendar `block` | Groups are keyed by `paste(year, month)` strings, so `tapply` orders them **lexicographically** ("73 10" < "73 2"; year 100 (=2000) < 99). `exindex` then drops the "first and last" block to estimate block length r, which are the wrong blocks. | **done:** chronological order; `legacy=True` = string order |
 | B5 | `hill` | Filters to positive data but sizes the index with `length(data)`; `end > #positive` gives NAs | **done:** clamp to positive count |
 | B6 | `gpd.q` / `gpd.sfall` profile CI | The search grid runs from the threshold to the *plot's* `plotmax`, so the CI depends on the plot extent, and is read off a 200-point spline grid (resolution-limited) | **done:** exact endpoints by root-finding; legacy grid kept. danish ES(0.999): evir 96.6–394.9 (plot edge) vs 96.6–1001.5 |
 | B7 | `rlevel.gev` | Profile over a fixed grid `v*c(0.5,…,4.5)`; the CI can be truncated or coarse | **done:** exact endpoints. Nidd 100-block level: evir upper 815.9 vs 1925.3 (confirmed by brute force) |
 | B8 | `gev` likelihood | `sigma < 0` / `min(y) < 0` allow σ = 0 or y = 0 → `log(0)` | **done** |
 | B9 | `plot.potd` | `inherits(x, "date")` tests the fit object instead of `times` | moot in pandas |
 | B10 | `gpd` PWM | Warning message missing a space; SEs `NA` for ξ > 0.5 | **done** (message fixed, NaN kept) |
+| B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
 | B12 | `hill(option="quantile")` | Uses the count of *positive* observations as n: wrong tail probabilities for data with non-positive values. BMW losses, p = 0.999, k = 50: evir 0.0982 vs 0.0784 (empirical 0.0782) | **done:** full sample size |
 | B13 | `meplot` | `omit` is off by one (`omit=3` drops 2 points; `omit=0` adds an NA point) | **done** |
 | B14 | `quant` | Tail probability uses the requested k instead of the actual number of exceedances (ties) | **done** |
 | B15 | all observed-information SEs | R's Hessian step is absolute 1e-3: wrong SEs for small parameters (pot on BMW losses: se(ξ) 0.035 vs 0.089) | **done:** relative step |
 | B16 | `gpdbiv` | Pairs the two series by position: dates ignored, unequal lengths silently recycled, one NaN makes the likelihood NaN | **done:** pair on common index, error on unequal lengths, drop NaN pairs |
 | B17 | `gpdbiv`, `interpret.gpdbiv` | ξ = 0 gives a wrong Fréchet transform (`(1+0)^Inf = 1`); `p12` computed as `1 − F1 − F2 + F12` loses digits | **done:** exponential limit; `p12 = p1 + p2 − V` |
-| B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
 | B18 | `pot`, `decluster` | The span, the gaps and the clusters are taken from consecutive rows, so an unsorted time index silently gives numbers that depend on the row order (shuffled BMW exceedances: σ and μ change, ξ and β do not) | **done:** an unsorted index is sorted by time with a `UserWarning`; missing times are an error |
 
 ## 4. Phases

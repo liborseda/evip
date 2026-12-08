@@ -18,19 +18,22 @@ hand-written, so re-check them after changes that move results).
 
 ## How the code is organised
 - `_rcompat.py`: exact R helpers (`ppoints`, `seq_length`, `r_mean`, `r_var`,
-  `optimhess`, fmm `spline`, `lowess`, `acf`).
+  `r_pow` (scalar `^`), `fmingr`, `optimhess`, fmm `spline`, `lowess`, `acf`).
 - `_optim.py`: literal ports of R's Nelder–Mead `nmmin` and BFGS `vmmin`;
-  `minimize_nll(fn, start, legacy=, control=)` = evir's `optim(..., hessian=TRUE)`.
-  Legacy: R defaults + absolute Hessian step 1e-3; default: reltol 1e-13 with
-  restarts + relative Hessian step (B15).
+  `nmmin_restarted` (the one restart loop); `minimize_nll(fn, start, legacy=,
+  control=)` = evir's `optim(..., hessian=TRUE)` and returns `(result, varcov)`
+  (`inverse_hessian`: NaN plus a warning where R stops). Legacy: R defaults +
+  absolute Hessian step 1e-3; default: reltol 1e-13 with restarts + relative
+  Hessian step (B15).
 - Legacy likelihoods are written with scalar `math` functions and `math.fsum`
   (approximates R's long-double sums; `bvpot` needs the exact sequential
   long-double sum: `np.cumsum(..., dtype=np.longdouble)`); default likelihoods use numpy, `inf` for
   infeasible points, ξ = 0 limits.
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
-  `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints);
-  `profile_ci` + `bracket_scale` are the shared tail of `gpd_q`, `gpd_sfall` and
-  `rlevel_gev` (default path).
+  `grid_interval` (evir's grid + spline, legacy) and `profile_ci` (exact
+  endpoints; the shared tail of `gpd_q`, `gpd_sfall`, `rlevel_gev`).
+- evir's legacy profile likelihoods substitute the profiled quantity and call
+  the legacy likelihood (`_gpd_nll_legacy`, `_gev_nll_legacy`); keep it so.
 - `_validate.py`: argument checks used at every public entry point
   (`check_prob`, `check_conf`, `check_count`, `finite_values`, the `MIN_*` sizes,
   `SmallSampleWarning`). With `legacy=True` only inputs that make evir fail are
@@ -65,5 +68,8 @@ hand-written, so re-check them after changes that move results).
   is on GitHub and to run `cd ~/code/evip && git pull`. `CODE_REVIEW.md`
   (Appendix A) has a one-time systemd timer they can install. If Remote
   Control ever offers the folder, run `git pull --ff-only` there after pushing.
+- Style (user's request): lean code, no filler. Docstrings say what a caller
+  needs and cite bug ids; evir's details live in `docs/differences.md`.
+  Refactors keep results bit-identical unless a change is intended and logged.
 - Commit messages end with the session's Co-Authored-By / Claude-Session lines.
 - Keep tool output small (grep test summaries; avoid printing fixtures).
