@@ -28,9 +28,18 @@ hand-written, so re-check them after changes that move results).
   long-double sum: `np.cumsum(..., dtype=np.longdouble)`); default likelihoods use numpy, `inf` for
   infeasible points, ξ = 0 limits.
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
-  `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints).
+  `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints);
+  `profile_ci` + `bracket_scale` are the shared tail of `gpd_q`, `gpd_sfall` and
+  `rlevel_gev` (default path).
+- `_validate.py`: argument checks used at every public entry point
+  (`check_prob`, `check_conf`, `check_count`, `finite_values`, the `MIN_*` sizes,
+  `SmallSampleWarning`). With `legacy=True` only inputs that make evir fail are
+  rejected; the rules and their evidence are in `docs/differences.md`
+  ("Input checks"). New public functions should use it.
+- Fit results keep R's `optim` code in `convergence` (0 = success);
+  `converged` is a bool property (`ConvergenceMixin` in `_optim.py`).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
-  block_maxima), `eda`, `bmax`, `tails` (evir's pot.R: gpd, riskmeasures, shape, quant,
+  block_maxima, time_ordered), `eda`, `bmax`, `tails` (evir's pot.R: gpd, riskmeasures, shape, quant,
   gpd_q, gpd_sfall), `potpp` (the function `pot`), `bvpot`, `datasets`; `plot`
   (matplotlib, imported lazily; `which=` replaces evir's menus).
 - No module shares its name with a public function (`evip.pot` is the function

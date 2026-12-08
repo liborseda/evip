@@ -14,6 +14,8 @@ point-process model `pot` with declustering.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
 accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
+Unusable input (too few observations, probabilities outside (0, 1), …) raises a
+`ValueError` that says why, and small samples give an `evip.SmallSampleWarning`.
 
 ```python
 from evip import load_dataset, list_datasets
