@@ -1,9 +1,7 @@
-"""Exploratory data analysis (evir ``eda.R``).
-
-Each function returns the numbers evir plots; the matplotlib drawing comes in
-phase 7. Plot-only arguments of evir (``reverse``, ``auto.scale``, ``labels``,
-``alog``, ``line``, ``do.plot``) are therefore not taken here.
-"""
+"""Exploratory data analysis (evir ``eda.R``). Each function returns the
+numbers evir plots (:mod:`evip.plot` draws them), so evir's plot-only arguments
+(``reverse``, ``auto.scale``, ``labels``, ``alog``, ``line``, ``do.plot``) are
+not taken."""
 
 from __future__ import annotations
 
@@ -15,8 +13,8 @@ import pandas as pd
 from scipy import stats
 
 from ._rcompat import ppoints
-from .distributions import qgpd
 from ._validate import check_conf, check_prob
+from .distributions import qgpd
 from .utils import as_series, block_maxima, findthresh
 
 __all__ = ["emplot", "meplot", "qplot", "QPlot", "hill", "records", "exindex"]
@@ -111,34 +109,23 @@ def qplot(data, xi: float = 0.0, trim: float | None = None,
 # ------------------------------------------------------------------ hill
 def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
          p: float | None = None, ci: float = 0.95, *, legacy: bool = False) -> pd.DataFrame:
-    """Hill estimates for k = ``end``, ``end - 1``, ..., ``start`` upper order statistics.
+    """Hill estimates from k = ``end`` down to ``start`` upper order statistics.
 
-    option
-        ``"alpha"`` (tail index), ``"xi"`` (= 1/alpha) or ``"quantile"``
-        (the Hill quantile estimate at probability ``p``).
+    ``option`` is ``"alpha"`` (tail index), ``"xi"`` (= 1/alpha) or
+    ``"quantile"`` (the Hill quantile at probability ``p``). As in evir, only
+    positive observations are used: ``xi_k = mean(log X_(1..k)) - log X_(k)``,
+    standard error ``estimate / sqrt(k)``, normal ``ci`` band (not for
+    quantiles). Columns: ``k``, ``threshold``, ``estimate``, ``se``, ``lower``,
+    ``upper``.
 
-    Only the positive observations are used, as in evir. The estimator is the
-    one in Embrechts, Klüppelberg & Mikosch (1997, §6.4) that evir implements,
-    ``xi_k = mean(log X_(1..k)) - log X_(k)``, with standard error
-    ``estimate / sqrt(k)`` and a normal ``ci`` band (not for quantiles).
-
-    Returns a DataFrame with columns ``k``, ``threshold`` (from
-    :func:`findthresh`), ``estimate``, ``se``, ``lower``, ``upper``.
-
-    Differences from evir (``legacy=True`` reproduces evir):
-
-    * B12: the quantile estimate ``X_(k) (n (1 - p) / k) ** -xi`` uses the full
-      sample size ``n``; evir uses the number of *positive* observations, which
-      is wrong whenever the data contain non-positive values (returns, for
-      example).
-    * B5: ``end`` is capped at the number of positive observations (evir gives
-      NaN rows beyond it).
+    evir's quantile uses the number of positive observations for ``n`` (B12)
+    and gives NaN rows beyond it (B5); ``legacy=True`` reproduces both.
     """
     if option not in ("alpha", "xi", "quantile"):
         raise ValueError("option must be 'alpha', 'xi' or 'quantile'")
-    if option == "quantile" and p is None:
-        raise ValueError("Input a value for the probability p")
     if option == "quantile":
+        if p is None:
+            raise ValueError("Input a value for the probability p")
         p = float(check_prob(p))
     ci = check_conf(ci, "ci", allow_zero=True)
     x_all = _clean(data)
@@ -161,11 +148,10 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
     ses = y / np.sqrt(k)
     if end is None:
         end = n
-    top = min(end, x_all.size) if legacy else min(end, n)
-    ks = np.arange(int(top), int(start) - 1, -1) if top >= start else np.arange(int(top), int(start) + 1)
-    pad = lambda a: np.concatenate([a, [np.nan]])  # R: index beyond n gives NA
-    sel = np.minimum(ks, n + 1) - 1
-    est, se = pad(y)[sel], pad(ses)[sel]
+    top, start = int(min(end, x_all.size if legacy else n)), int(start)
+    ks = np.arange(top, start - 1, -1) if top >= start else np.arange(top, start + 1)  # R: top:start
+    sel = np.minimum(ks, n + 1) - 1  # R: an index beyond n gives NA
+    est, se = np.append(y, np.nan)[sel], np.append(ses, np.nan)[sel]
     if ci and option != "quantile":
         qq = stats.norm.ppf(1 - (1 - ci) / 2)
         lower, upper = est - se * qq, est + se * qq
@@ -218,13 +204,9 @@ def exindex(data, block: int | str, start: int = 5, end: int | None = None, *,
     ``r`` is the mean length of the blocks except the first and last (which may
     be incomplete).
 
-    The returned DataFrame has columns ``N``, ``K``, ``un``, ``theta2``,
-    ``theta``; ``r`` and ``k`` are in ``.attrs``.
-
-    Difference from evir (B4): evir takes the "first and last" blocks in the
-    order of its string keys (for months: 0, 1, 10, 11, 2, …), so it averages
-    the wrong blocks to get ``r``. evip uses chronological order;
-    ``legacy=True`` reproduces evir.
+    Columns ``N``, ``K``, ``un``, ``theta2``, ``theta``; ``r`` and ``k`` are in
+    ``.attrs``. evir orders calendar blocks by string key and so averages the
+    wrong ones for ``r`` (B4); ``legacy=True`` reproduces that.
     """
     s = as_series(data)
     x = s.to_numpy()

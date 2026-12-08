@@ -141,6 +141,9 @@ def _bv_nll(alpha, m, d):
     return -(math.fsum(t1) + math.fsum(t2) + math.fsum(t3) + t4)
 
 
+_LONG_DOUBLE = np.finfo(np.longdouble).nmant >= 63  # x87 80-bit: R's sum() accumulator
+
+
 def _bv_nll_legacy(alpha, m, d):
     """evir's ``negloglik``, literally, with scalar arithmetic as R does it."""
     xi1, s1, xi2, s2 = (float(v) for v in m)
@@ -196,9 +199,6 @@ def _bv_nll_legacy(alpha, m, d):
     return -math.fsum(arr) if np.all(np.isfinite(arr)) else -float(np.sum(arr))
 
 
-_LONG_DOUBLE = np.finfo(np.longdouble).nmant >= 63
-
-
 # --------------------------------------------------------------------- fitting
 def _pair(data1, data2, legacy):
     if (not legacy and isinstance(data1, pd.Series) and isinstance(data2, pd.Series)
@@ -229,27 +229,19 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
            control: dict | None = None) -> GPDBivFit:
     """Fit the bivariate POT model with logistic dependence (evir ``gpdbiv``).
 
-    For each margin give either a threshold (``u1``, ``u2``) or a number of
-    upper order statistics (``ne1``, ``ne2``). Each margin is first fitted
-    with :func:`gpd`. With ``global_fit=False`` (evir's ``global = FALSE``)
-    only the dependence parameter ``α`` is then estimated, with the margins
-    fixed; ``alpha_se`` then ignores the uncertainty in the margins. With
-    ``global_fit=True`` all five parameters are estimated jointly from the
-    bivariate likelihood, starting from the marginal fits.
+    Each margin (threshold ``u1``/``u2`` or ``ne1``/``ne2`` upper order
+    statistics) is fitted with :func:`gpd`. With ``global_fit=False`` only the
+    dependence ``α`` is then estimated, the margins fixed (so ``alpha_se``
+    ignores their uncertainty); with ``global_fit=True`` all five parameters
+    jointly. Observations are paired by position, two Series with different
+    indexes on their common index (evir: by position); pairs with a NaN are
+    dropped.
 
-    The two series are paired observation by observation. When both are
-    Series with different indexes they are paired on their common index
-    (evir pairs by position whatever the dates); pairs with a NaN are dropped.
-
-    method
-        ``"BFGS"`` or ``"Nelder-Mead"``: use R's optimiser of that name with
-        R's settings (and ``control``). The default, ``None``, is ``"BFGS"``
-        when ``legacy=True`` (as evir) and otherwise a tightly converged
-        optimiser (bounded Brent search for ``α`` alone; restarted Nelder–Mead
-        with relative tolerance 1e-13 for the joint fit) followed by a Hessian
-        with relative steps (B11, B15).
-    legacy
-        Reproduce evir: its likelihood, its marginal fits and R's BFGS path.
+    ``method="BFGS"`` or ``"Nelder-Mead"`` runs R's optimiser of that name with
+    R's settings and ``control``. The default is evir's BFGS with
+    ``legacy=True``; otherwise a tightly converged optimiser (bounded Brent for
+    ``α`` alone, restarted Nelder–Mead for the joint fit) and a Hessian with
+    relative steps (B11, B15).
     """
     if (ne1 is None) == (u1 is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes "
