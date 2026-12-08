@@ -24,8 +24,8 @@ Phases are in §4.
 | `dgpd pgpd qgpd rgpd` (gevgpd.R) | `distributions.dgpd …` | compute | 1 | scipy `genpareto` c = ξ, same sign |
 | `findthresh` (second.R) | `utils.findthresh` | compute | 1 | vectorised over `ne`; tie handling must match |
 | `decluster` (second.R) | `utils.decluster` | compute + plot | 1 | runs on a dated Series; gaps in days |
-| `gpd` (pot.R) | `pot.gpd` → `GPDFit` | compute | 2 | ML (observed/expected info) and PWM |
-| `riskmeasures` (pot.R) | `pot.riskmeasures` | compute | 2 | VaR + expected shortfall table |
+| `gpd` (pot.R) | `tails.gpd` → `GPDFit` | compute | 2 | ML (observed/expected info) and PWM |
+| `riskmeasures` (pot.R) | `tails.riskmeasures` | compute | 2 | VaR + expected shortfall table |
 | `gev`, `gumbel` (bmax.R) | `bmax.gev`, `bmax.gumbel` → `GEVFit` | compute | 2 | numeric or calendar blocks |
 | `emplot` (eda.R) | `eda.emplot` | compute + plot | 3 | |
 | `meplot` (eda.R) | `eda.meplot` | compute + plot | 3 | custom tie-aware ranks |
@@ -33,10 +33,10 @@ Phases are in §4.
 | `hill` (eda.R) | `eda.hill` | compute + plot | 3 | alpha / xi / quantile options |
 | `records` (eda.R) | `eda.records` | compute + plot | 3 | returns DataFrame |
 | `exindex` (eda.R) | `eda.exindex` | compute + plot | 3 | extremal index, blocks method |
-| `shape` (pot.R) | `pot.shape` | compute + plot | 4 | ξ vs number of exceedances |
-| `quant` (pot.R) | `pot.quant` | compute + plot | 4 | quantile vs number of exceedances |
-| `gpd.q` (pot.R) | `pot.gpd_q` | compute + plot | 4 | Wald or profile-likelihood CI |
-| `gpd.sfall` (pot.R) | `pot.gpd_sfall` | compute + plot | 4 | expected shortfall + profile CI |
+| `shape` (pot.R) | `tails.shape` | compute + plot | 4 | ξ vs number of exceedances |
+| `quant` (pot.R) | `tails.quant` | compute + plot | 4 | quantile vs number of exceedances |
+| `gpd.q` (pot.R) | `tails.gpd_q` | compute + plot | 4 | Wald or profile-likelihood CI |
+| `gpd.sfall` (pot.R) | `tails.gpd_sfall` | compute + plot | 4 | expected shortfall + profile CI |
 | `rlevel.gev` (bmax.R) | `bmax.rlevel_gev` | compute + plot | 4 | return level + profile CI |
 | `pot` (potpp.R) | `potpp.pot` → `POTFit` | compute | 5 | point-process POT (ξ, σ, μ, β) |
 | `gpdbiv` (bvpot.R) | `bvpot.gpdbiv` → `GPDBivFit` | compute | 6 | logistic dependence, censored likelihood |

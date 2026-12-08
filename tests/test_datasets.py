@@ -57,8 +57,3 @@ def test_matches_r_dump(name):
     if "date" in ref:
         assert list(s.index.strftime("%Y-%m-%d")) == list(ref["date"])
 
-
-def test_package_pot_is_the_function():
-    import evip
-    import evip.plot  # noqa: F401  (importing submodules must not rebind it)
-    assert callable(evip.pot) and evip.pot.__module__ == "evip.potpp"

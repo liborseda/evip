@@ -161,7 +161,7 @@ def plot_shape(data, models: int = 30, start: int = 15, end: int = 500, reverse:
                ci: float = 0.95, auto_scale: bool = True, labels: bool = True, *,
                legacy: bool = False, ax=None):
     """GPD shape estimate against the number of exceedances (evir ``shape``)."""
-    from .pot import shape
+    from .tails import shape
     d = shape(data, models=models, start=start, end=end, ci=ci, legacy=legacy)
     lo, hi = (d["lower"], d["upper"]) if ci else (None, None)
     return _sweep_plot(ax, d["exceedances"], d["shape"], lo, hi, d["threshold"],
@@ -174,7 +174,7 @@ def plot_quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: in
                reverse: bool = True, ci: float = 0.95, auto_scale: bool = True,
                labels: bool = True, *, legacy: bool = False, ax=None):
     """GPD tail quantile against the number of exceedances (evir ``quant``)."""
-    from .pot import quant
+    from .tails import quant
     d = quant(data, p=p, models=models, start=start, end=end, ci=ci, legacy=legacy)
     lo, hi = (d["lower"], d["upper"]) if ci else (None, None)
     return _sweep_plot(ax, d["exceedances"], d["qest"], lo, hi, d["threshold"],
@@ -397,7 +397,7 @@ def plot_gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     """Tail plot with the tail quantile (VaR) ``x_p`` and its confidence
     interval (evir: ``tailplot`` followed by ``gpd.q``). Returns
     ``(ax, CIResult)``."""
-    from .pot import gpd_q
+    from .tails import gpd_q
     ax = tailplot(fit, optlog=optlog, extend=extend, ax=ax)
     res = gpd_q(fit, p, ci_type=ci_type, ci_p=ci_p, like_num=like_num,
                 xmax=ax.evip_curve["plotmax"], legacy=legacy)
@@ -410,7 +410,7 @@ def plot_gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50,
     """Tail plot with the expected shortfall ``S_p`` and its profile-likelihood
     interval (evir: ``tailplot`` followed by ``gpd.sfall``). Returns
     ``(ax, CIResult)``."""
-    from .pot import gpd_sfall
+    from .tails import gpd_sfall
     ax = tailplot(fit, optlog=optlog, extend=extend, ax=ax)
     res = gpd_sfall(fit, p, ci_p=ci_p, like_num=like_num, xmax=ax.evip_curve["plotmax"],
                     legacy=legacy)

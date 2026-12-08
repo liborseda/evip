@@ -7,17 +7,15 @@ evip fixes known evir bugs by default; functions whose results differ from
 evir accept ``legacy=True`` to reproduce evir. See ``docs/differences.md``.
 """
 
-from .datasets import dataset_info, list_datasets, load_dataset
-from .eda import emplot, exindex, hill, meplot, qplot, records
-from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
 from ._profile import CIResult
 from .bmax import GEVFit, gev, gumbel, rlevel_gev
 from .bvpot import GPDBivFit, gpdbiv, interpret_gpdbiv
-from .pot import GPDFit, gpd, gpd_q, gpd_sfall, quant, riskmeasures, shape
+from .datasets import dataset_info, list_datasets, load_dataset
+from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
+from .eda import emplot, exindex, hill, meplot, qplot, records
+from .potpp import POTFit, pot
+from .tails import GPDFit, gpd, gpd_q, gpd_sfall, quant, riskmeasures, shape
 from .utils import block_maxima, decluster, findthresh
-# last: the function pot must win over the submodule evip.pot, which the
-# imports above bind as an attribute of the package
-from .potpp import POTFit, pot  # noqa: E402
 
 __version__ = "0.0.1"
 __all__ = [

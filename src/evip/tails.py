@@ -1,5 +1,6 @@
 """Peaks over thresholds: GPD fitting, tail quantiles and expected shortfall
-with confidence intervals, and threshold-sensitivity sweeps (evir ``pot.R``).
+with confidence intervals, and threshold-sensitivity sweeps (evir ``pot.R``;
+named ``tails`` here so that ``evip.pot`` can be the point-process function).
 
 The plots (``tailplot``, ``plot.gpd``) follow in phase 7.
 """

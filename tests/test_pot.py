@@ -6,7 +6,7 @@ import pytest
 from conftest import num, scalar
 
 from evip import load_dataset
-from evip.pot import gpd, gpd_q, gpd_sfall, riskmeasures
+from evip.tails import gpd, gpd_q, gpd_sfall, riskmeasures
 from evip.potpp import pot
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")

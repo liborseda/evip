@@ -28,7 +28,7 @@ from scipy import optimize
 
 from ._optim import invert_hessian, minimize_nll, nmmin, OptimResult, ses_from, vmmin
 from ._rcompat import optimhess
-from .pot import GPDFit, _rpow, gpd
+from .tails import GPDFit, _rpow, gpd
 
 __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
 
