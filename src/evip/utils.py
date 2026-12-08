@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
-__all__ = ["findthresh", "decluster", "as_series", "time_gaps", "block_maxima"]
+__all__ = ["findthresh", "decluster", "as_series", "time_gaps", "time_ordered",
+           "block_maxima"]
 
 
 def findthresh(data, ne):
@@ -46,6 +49,24 @@ def as_series(data) -> pd.Series:
     return pd.Series(np.asarray(data, dtype=float).ravel())
 
 
+def time_ordered(s: pd.Series, what: str = "data") -> pd.Series:
+    """``s`` sorted by its index (the observation times).
+
+    evir's time series are ordered by construction, and its gaps, span and
+    clusters assume it; a pandas Series need not be. An unsorted index is
+    sorted (stable, so equal times keep their order) with a ``UserWarning``,
+    instead of silently giving numbers that depend on the row order (B18).
+    Missing times are an error.
+    """
+    if s.index.hasnans:
+        raise ValueError(f"the time index of the {what} contains missing values")
+    if s.index.is_monotonic_increasing:
+        return s
+    warnings.warn(f"the index of the {what} is not sorted in increasing order; "
+                  "sorting by time", UserWarning, stacklevel=3)
+    return s.sort_index(kind="stable")
+
+
 def time_gaps(index: pd.Index) -> np.ndarray:
     """Gaps between consecutive observation times.
 
@@ -78,7 +99,7 @@ def decluster(series, run: float) -> pd.Series:
     The diagnostic picture (R's ``picture = TRUE``) is in
     :mod:`evip.plot` (phase 7).
     """
-    s = as_series(series)
+    s = time_ordered(as_series(series), "series")
     if run is None or not np.isfinite(run):
         raise ValueError("run must be a finite number")
     gaps = time_gaps(s.index)

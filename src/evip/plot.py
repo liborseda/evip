@@ -267,8 +267,8 @@ def _spikes(ax, times, values, title=None):
 def plot_decluster(series, run: float):
     """evir's ``decluster(picture = TRUE)``: the exceedances and their gaps
     before and after declustering (2 × 2 figure)."""
-    from .utils import as_series, decluster, time_gaps
-    s = as_series(series)
+    from .utils import as_series, decluster, time_gaps, time_ordered
+    s = time_ordered(as_series(series), "series")
     new = decluster(s, run)
     fig, axs = _plt().subplots(2, 2, figsize=(9, 7))
     _spikes(axs[0, 0], s.index, s.to_numpy(), "Original exceedances")

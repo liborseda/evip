@@ -118,6 +118,7 @@ built inside the reference script, so parity is still checked.
 | B16 | `gpdbiv` | Pairs the two series by position: dates ignored, unequal lengths silently recycled, one NaN makes the likelihood NaN | **done:** pair on common index, error on unequal lengths, drop NaN pairs |
 | B17 | `gpdbiv`, `interpret.gpdbiv` | ξ = 0 gives a wrong Fréchet transform (`(1+0)^Inf = 1`); `p12` computed as `1 − F1 − F2 + F12` loses digits | **done:** exponential limit; `p12 = p1 + p2 − V` |
 | B11 | all ML fits | R's default `optim` tolerance stops short of the optimum: evir's ξ for danish (u = 10) is 0.496806 vs the MLE 0.496985 | **done:** tight tolerance + restarts; `legacy=True` = R's path |
+| B18 | `pot`, `decluster` | The span, the gaps and the clusters are taken from consecutive rows, so an unsorted time index silently gives numbers that depend on the row order (shuffled BMW exceedances: σ and μ change, ξ and β do not) | **done:** an unsorted index is sorted by time with a `UserWarning`; missing times are an error |
 
 ## 4. Phases
 

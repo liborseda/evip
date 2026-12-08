@@ -14,7 +14,7 @@ import pandas as pd
 
 from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
 from ._rcompat import r_mean, r_var
-from .utils import as_series, decluster, findthresh, time_gaps
+from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
 
 __all__ = ["POTFit", "pot"]
 
@@ -130,9 +130,11 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
       ``1 + xi (u - mu) / sigma <= 0`` are infeasible (evir evaluates a NaN
       there, which its optimiser treats as a large value);
     * a numeric (non-date) index is used in its own units; evir would read a
-      numeric ``times`` attribute as seconds since 1970.
+      numeric ``times`` attribute as seconds since 1970;
+    * an index that is not sorted is sorted by time, with a warning (B18);
+      evir takes the span from the first and last rows, whatever their times.
     """
-    s = as_series(data)
+    s = time_ordered(as_series(data), "data")
     s = s[~s.isna()]
     n = len(s)
     idx = s.index
