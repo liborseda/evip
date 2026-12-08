@@ -4,9 +4,13 @@ checks"). With ``legacy=True`` only inputs that make evir fail are rejected."""
 
 from __future__ import annotations
 
+import os
+import sys
 import warnings
 
 import numpy as np
+
+_PACKAGE_DIR = os.path.dirname(__file__) + os.sep
 
 # Number of parameters + 1. At 3 block maxima 93-95% of simulated GEV fits are
 # degenerate (sigma ~ 0, no standard errors); at 3 exceedances 70-78% of GPD fits.
@@ -22,6 +26,17 @@ RELIABLE_EXCEEDANCES = 15
 
 class SmallSampleWarning(UserWarning):
     """The sample is so small that the maximum-likelihood fit is often degenerate."""
+
+
+def warn(message: str, category: type[Warning] = UserWarning) -> None:
+    """``warnings.warn`` attributed to the line that called into evip, however
+    deep inside evip the cause lies."""
+    level, depth, frame = 2, 2, sys._getframe(1)
+    while frame is not None:
+        if frame.f_code.co_filename.startswith(_PACKAGE_DIR):
+            level = depth + 1
+        frame, depth = frame.f_back, depth + 1
+    warnings.warn(message, category, stacklevel=level)
 
 
 def finite_values(x, what: str = "data") -> np.ndarray:
@@ -63,9 +78,9 @@ def check_count(n: int, minimum: int, what: str, detail: str = "") -> None:
         raise ValueError(f"{what}: at least {minimum} needed, got {n}{detail}")
 
 
-def warn_small(n: int, reliable: int, what: str, *, stacklevel: int = 3) -> None:
+def warn_small(n: int, reliable: int, what: str) -> None:
     """:class:`SmallSampleWarning` when ``n < reliable``."""
     if n < reliable:
-        warnings.warn(f"only {n} {what}: the maximum-likelihood fit is unreliable below about "
-                      f"{reliable} and often degenerate (sigma near 0, no standard errors)",
-                      SmallSampleWarning, stacklevel=stacklevel)
+        warn(f"only {n} {what}: the maximum-likelihood fit is unreliable below about "
+             f"{reliable} and often degenerate (sigma near 0, no standard errors)",
+             SmallSampleWarning)

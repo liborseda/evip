@@ -13,7 +13,7 @@ from .bmax import GEVFit, gev, gumbel, rlevel_gev
 from .bvpot import GPDBivFit, gpdbiv, interpret_gpdbiv
 from .datasets import dataset_info, list_datasets, load_dataset
 from .distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
-from .eda import emplot, exindex, hill, meplot, qplot, records
+from .eda import QPlot, emplot, exindex, hill, meplot, qplot, records
 from .potpp import POTFit, pot
 from .tails import GPDFit, gpd, gpd_q, gpd_sfall, quant, riskmeasures, shape
 from .utils import block_maxima, decluster, findthresh
@@ -24,7 +24,7 @@ __all__ = [
     "dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd",
     "findthresh", "decluster", "block_maxima",
     "gpd", "GPDFit", "riskmeasures", "gev", "gumbel", "GEVFit",
-    "emplot", "meplot", "qplot", "hill", "records", "exindex",
+    "emplot", "meplot", "qplot", "QPlot", "hill", "records", "exindex",
     "shape", "quant", "gpd_q", "gpd_sfall", "rlevel_gev", "CIResult", "pot", "POTFit",
     "gpdbiv", "interpret_gpdbiv", "GPDBivFit", "SmallSampleWarning",
 ]

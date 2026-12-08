@@ -63,3 +63,21 @@ def test_decluster_plain_array():
     exc = s[s > 1.5]  # times 0,1,5,6,9
     out = decluster(exc, run=2)
     assert out.index.tolist() == [1, 5, 9] and out.tolist() == [6.0, 9.0, 7.0]
+
+
+def test_one_column_frame_keeps_its_dates():
+    from evip import pot
+    s = load_dataset("danish")
+    assert pot(s.to_frame(), 10).span == pot(s, 10).span == 4015.0  # days, not observations
+    with pytest.raises(ValueError, match="2 columns"):
+        decluster(pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]}), 1)
+
+
+def test_times_must_be_dates_or_numbers():
+    with pytest.raises(TypeError, match="indexed by time"):
+        decluster(pd.Series([1.0, 2.0, 3.0], index=list("abc")), 1)
+
+
+def test_decluster_ignores_nan():
+    x = pd.Series([5.0, np.nan, 6.0, 1.0, 7.0, 9.0], index=[0, 1, 2, 10, 11, 20])
+    assert decluster(x, 2).to_dict() == {2: 6.0, 11: 7.0, 20: 9.0}

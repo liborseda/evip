@@ -17,16 +17,23 @@ threshold are censored at it. This is McNeil's EVIS model, kept as is.
 from __future__ import annotations
 
 import math
-import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from ._optim import (ConvergenceMixin, OptimResult, inverse_hessian, minimize_nll, nmmin,
-                     ses_from, vmmin)
-from ._rcompat import r_pow
+from ._optim import (
+    ConvergenceMixin,
+    OptimResult,
+    inverse_hessian,
+    minimize_nll,
+    nmmin,
+    ses_from,
+    vmmin,
+)
+from ._rcompat import r_pow, r_sum
+from ._validate import warn
 from .tails import GPDFit, gpd
 
 __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
@@ -141,9 +148,6 @@ def _bv_nll(alpha, m, d):
     return -(math.fsum(t1) + math.fsum(t2) + math.fsum(t3) + t4)
 
 
-_LONG_DOUBLE = np.finfo(np.longdouble).nmant >= 63  # x87 80-bit: R's sum() accumulator
-
-
 def _bv_nll_legacy(alpha, m, d):
     """evir's ``negloglik``, literally, with scalar arithmetic as R does it."""
     xi1, s1, xi2, s2 = (float(v) for v in m)
@@ -190,13 +194,10 @@ def _bv_nll_legacy(alpha, m, d):
         return math.nan
     if any(t != t for t in terms) or t4 != t4:
         return math.nan  # one NaN term makes R's sum NaN
-    # R's sum() adds the n terms in data order in a long double accumulator;
-    # each censored row contributes t4
+    # R's sum() adds the n terms in data order; each censored row contributes t4
     arr = np.full(d["n"], t4)
     arr[d["exceed_idx"]] = terms
-    if _LONG_DOUBLE:
-        return -float(np.cumsum(arr, dtype=np.longdouble)[-1])
-    return -math.fsum(arr) if np.all(np.isfinite(arr)) else -float(np.sum(arr))
+    return -r_sum(arr)
 
 
 # --------------------------------------------------------------------- fitting
@@ -208,9 +209,8 @@ def _pair(data1, data2, legacy):
                              "cannot pair them")
         joined = pd.concat([data1, data2], axis=1, join="inner")
         if len(joined) < max(len(data1), len(data2)):
-            warnings.warn(f"data1 and data2 paired on their common index: {len(joined)} "
-                          f"of {len(data1)} and {len(data2)} observations", UserWarning,
-                          stacklevel=3)
+            warn(f"data1 and data2 paired on their common index: {len(joined)} "
+                 f"of {len(data1)} and {len(data2)} observations")
         x1, x2 = joined.iloc[:, 0].to_numpy(float), joined.iloc[:, 1].to_numpy(float)
     else:
         x1 = np.asarray(data1, dtype=float).ravel()
@@ -241,7 +241,7 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     R's settings and ``control``. The default is evir's BFGS with
     ``legacy=True``; otherwise a tightly converged optimiser (bounded Brent for
     ``α`` alone, restarted Nelder–Mead for the joint fit) and a Hessian with
-    relative steps (B11, B15).
+    steps in each parameter's natural unit (B11, B15, B20).
     """
     if (ne1 is None) == (u1 is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes "
@@ -260,11 +260,14 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     lam1, lam2 = e1.sum() / n, e2.sum() / n
     mpar = np.concatenate([out1.par_ests.to_numpy(), out2.par_ests.to_numpy()])
     both = e1 & e2
-    d = {"u1": uu[0], "u2": uu[1], "lambda1": lam1, "lambda2": lam2,
-         "x1": x1[e1], "x2": x2[e2], "joint1": both[e1], "joint2": both[e2],
-         "n00": int(np.sum(~e1 & ~e2)), "n": n, "exceed_idx": np.flatnonzero(e1 | e2),
-         "exceed_rows": [(float(a), float(b), bool(c), bool(e))
-                         for a, b, c, e in zip(x1, x2, e1, e2) if c or e]}
+    d = {"u1": uu[0], "u2": uu[1], "lambda1": lam1, "lambda2": lam2}
+    if legacy:  # evir's likelihood runs over the observations in data order
+        d.update(n=n, exceed_idx=np.flatnonzero(e1 | e2),
+                 exceed_rows=[(float(a), float(b), bool(c), bool(e))
+                              for a, b, c, e in zip(x1, x2, e1, e2) if c or e])
+    else:
+        d.update(x1=x1[e1], x2=x2[e2], joint1=both[e1], joint2=both[e2],
+                 n00=int(np.sum(~e1 & ~e2)))
     nll = _bv_nll_legacy if legacy else _bv_nll
     if global_fit:
         def fn(th):
@@ -275,6 +278,9 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
             return nll(th[0], mpar, d)
         start = np.array([0.8])
 
+    def scale(th):  # natural units of alpha (xi1, beta1, xi2, beta2)
+        return np.array([1, 1, th[2], 1, th[4]]) if th.size > 1 else np.ones(1)
+
     if method is None and legacy:
         method = "BFGS"
     ctrl = dict(control or {})
@@ -282,20 +288,18 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
         res = vmmin(fn, start, **ctrl)
     elif method == "Nelder-Mead":
         if not global_fit:
-            warnings.warn("one-dimensional optimization by Nelder-Mead is unreliable",
-                          RuntimeWarning, stacklevel=2)
+            warn("one-dimensional optimization by Nelder-Mead is unreliable", RuntimeWarning)
         res = nmmin(fn, start, **ctrl)
     elif not global_fit:
         res = _brent_alpha(fn)
     else:
-        res, _ = minimize_nll(fn, start, legacy=False, control=ctrl, hessian=False)
+        res, _ = minimize_nll(fn, start, legacy=False, control=ctrl, hessian=False, scale=scale)
     if res.convergence:
-        warnings.warn("optimization may not have succeeded", RuntimeWarning, stacklevel=2)
+        warn("optimization may not have succeeded", RuntimeWarning)
     par = res.par
-    ndeps = 1e-3 if (legacy or method is not None) else 1e-4 * np.maximum(np.abs(par), 1e-6)
-    if not legacy:
-        # the relative step must keep α inside (0, 1)
-        ndeps = np.minimum(ndeps, 0.5 * min(par[0], 1 - par[0]) * np.ones_like(par))
+    ndeps = 1e-3 if (legacy or method is not None) else 1e-4 * scale(par)
+    if not legacy:  # the step must keep α inside (0, 1)
+        ndeps = np.minimum(ndeps, 0.5 * min(par[0], 1 - par[0]))
     varcov = inverse_hessian(fn, par, ndeps)
     ses = ses_from(varcov)
     names = ["xi", "beta"]

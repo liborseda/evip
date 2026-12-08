@@ -10,8 +10,9 @@ uses ``c = xi``.
 By default the functions are correct for every ``xi``, including ``xi = 0``
 (Gumbel and exponential limits), and respect the support: the density is 0 and
 the cdf is 0 or 1 outside it. ``legacy=True`` evaluates evir's literal formulas
-instead. These agree inside the support for ``xi != 0`` but give NaN or
-meaningless values elsewhere (see ``docs/differences.md``, B2).
+instead, in R's arithmetic, so that the values are R's bit for bit. These agree
+inside the support for ``xi != 0`` but give NaN or meaningless values elsewhere
+(see ``docs/differences.md``, B2).
 
 All parameters broadcast against each other and against ``x``/``q``/``p``. A
 non-positive scale gives NaN.
@@ -22,6 +23,8 @@ from __future__ import annotations
 import numpy as np
 from scipy import stats
 
+from ._rcompat import r_exp, r_log, r_pow
+
 __all__ = ["dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd"]
 
 
@@ -30,39 +33,69 @@ def _out(v):
     return v[()] if v.ndim == 0 else v
 
 
-def _pow(x, y):
-    """``x ** y`` with R's rule for a zero base: ``0 ** -k = +Inf`` whatever
-    the sign of the zero (numpy gives ``-Inf`` for ``-0.0``)."""
-    return (x + 0.0) ** y  # -0.0 + 0.0 == +0.0
+def _evir(formula):
+    """evir's ``formula`` (written for scalars in R's arithmetic: IEEE division,
+    R's ``^``, libm ``exp`` and ``log``) applied elementwise with broadcasting:
+    exact, but slow."""
+    vec = np.vectorize(lambda *a: formula(*map(np.float64, a)), otypes=[float])
+
+    def apply(*args):
+        with np.errstate(all="ignore"):
+            return _out(vec(*args))
+    return apply
+
+
+@_evir
+def _dgev_evir(x, xi, mu, sigma):
+    tmp = 1 + (xi * (x - mu)) / sigma
+    return ((tmp > 0) * (r_pow(tmp, -1 / xi - 1) * r_exp(-r_pow(tmp, -1 / xi)))) / sigma
+
+
+@_evir
+def _pgev_evir(q, xi, mu, sigma):
+    return r_exp(-r_pow(1 + (xi * (q - mu)) / sigma, -1 / xi))
+
+
+@_evir
+def _qgev_evir(p, xi, mu, sigma):
+    return mu + (sigma / xi) * (r_pow(-r_log(p), -xi) - 1)
+
+
+@_evir
+def _dgpd_evir(x, xi, mu, beta):
+    return r_pow(beta, -1.0) * r_pow(1 + (xi * (x - mu)) / beta, (-1 / xi) - 1)
+
+
+@_evir
+def _pgpd_evir(q, xi, mu, beta):
+    return 1 - r_pow(1 + (xi * (q - mu)) / beta, -1 / xi)
+
+
+@_evir
+def _qgpd_evir(p, xi, mu, beta):
+    return mu + (beta / xi) * (r_pow(1 - p, -xi) - 1)
 
 
 # --------------------------------------------------------------------- GEV
 def dgev(x, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV density (evir ``dgev``)."""
     if legacy:
-        x, xi, mu, sigma = (np.asarray(a, dtype=float) for a in (x, xi, mu, sigma))
-        with np.errstate(all="ignore"):
-            tmp = 1 + (xi * (x - mu)) / sigma
-            return _out(((tmp > 0) * (_pow(tmp, -1 / xi - 1) * np.exp(-_pow(tmp, -1 / xi)))) / sigma)
+        return _dgev_evir(x, xi, mu, sigma)
     return _out(stats.genextreme.pdf(x, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
 
 
 def pgev(q, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV distribution function (evir ``pgev``)."""
     if legacy:
-        q, xi, mu, sigma = (np.asarray(a, dtype=float) for a in (q, xi, mu, sigma))
-        with np.errstate(all="ignore"):
-            return _out(np.exp(-_pow(1 + (xi * (q - mu)) / sigma, -1 / xi)))
+        return _pgev_evir(q, xi, mu, sigma)
     return _out(stats.genextreme.cdf(q, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
 
 
 def qgev(p, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV quantile function (evir ``qgev``)."""
-    p, xi, mu, sigma = (np.asarray(a, dtype=float) for a in (p, xi, mu, sigma))
     if legacy:
-        with np.errstate(all="ignore"):
-            return _out(mu + (sigma / xi) * (_pow(-np.log(p), -xi) - 1))
-    return _out(stats.genextreme.ppf(p, -xi, loc=mu, scale=sigma))
+        return _qgev_evir(p, xi, mu, sigma)
+    return _out(stats.genextreme.ppf(p, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
 
 
 def rgev(n: int, xi=1.0, mu=0.0, sigma=1.0, *, random_state=None):
@@ -75,28 +108,22 @@ def rgev(n: int, xi=1.0, mu=0.0, sigma=1.0, *, random_state=None):
 def dgpd(x, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD density (evir ``dgpd``)."""
     if legacy:
-        x, xi, mu, beta = (np.asarray(a, dtype=float) for a in (x, xi, mu, beta))
-        with np.errstate(all="ignore"):
-            return _out(_pow(beta, -1.0) * _pow(1 + (xi * (x - mu)) / beta, (-1 / xi) - 1))
+        return _dgpd_evir(x, xi, mu, beta)
     return _out(stats.genpareto.pdf(x, np.asarray(xi, dtype=float), loc=mu, scale=beta))
 
 
 def pgpd(q, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD distribution function (evir ``pgpd``)."""
     if legacy:
-        q, xi, mu, beta = (np.asarray(a, dtype=float) for a in (q, xi, mu, beta))
-        with np.errstate(all="ignore"):
-            return _out(1 - _pow(1 + (xi * (q - mu)) / beta, -1 / xi))
+        return _pgpd_evir(q, xi, mu, beta)
     return _out(stats.genpareto.cdf(q, np.asarray(xi, dtype=float), loc=mu, scale=beta))
 
 
 def qgpd(p, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD quantile function (evir ``qgpd``)."""
-    p, xi, mu, beta = (np.asarray(a, dtype=float) for a in (p, xi, mu, beta))
     if legacy:
-        with np.errstate(all="ignore"):
-            return _out(mu + (beta / xi) * (_pow(1 - p, -xi) - 1))
-    return _out(stats.genpareto.ppf(p, xi, loc=mu, scale=beta))
+        return _qgpd_evir(p, xi, mu, beta)
+    return _out(stats.genpareto.ppf(p, np.asarray(xi, dtype=float), loc=mu, scale=beta))
 
 
 def rgpd(n: int, xi, mu=0.0, beta=1.0, *, random_state=None):

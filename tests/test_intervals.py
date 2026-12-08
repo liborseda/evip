@@ -234,3 +234,10 @@ def test_profile_ci_brackets_with_the_fallback_step_when_the_se_is_unusable(se):
     half = s * math.sqrt(stats.chi2.ppf(0.95, 1))
     res = profile_ci(_quadratic_profile(est, s), est, 0.0, 0.95, se, fallback_step=0.05)
     assert (res.lower, res.upper) == pytest.approx((est - half, est + half), rel=1e-8)
+
+
+def test_legacy_wald_fails_where_evir_divides_by_a_zero_threshold():
+    fit = gpd(load_dataset("danish") - 5, threshold=0.0, legacy=True)
+    with pytest.raises(ValueError, match="divides by the threshold"):
+        gpd_q(fit, 0.99, ci_type="wald", legacy=True)
+    assert math.isfinite(gpd_q(fit, 0.99, ci_type="wald").upper)

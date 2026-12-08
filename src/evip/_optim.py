@@ -7,13 +7,13 @@ tighter tolerance, with restarts."""
 from __future__ import annotations
 
 import math
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
 from ._rcompat import fmingr, optimhess
+from ._validate import warn
 
 R_RELTOL = math.sqrt(np.finfo(float).eps)  # 1.490116e-08, R's default reltol
 _BIG = 1.0e35
@@ -38,10 +38,13 @@ class ConvergenceMixin:
         return None if self.convergence is None else self.convergence == 0
 
 
+@np.errstate(all="ignore")  # objectives probe infeasible points, where R's arithmetic is silent
 def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
           reltol: float = R_RELTOL, alpha: float = 1.0, beta: float = 0.5,
-          gamma: float = 2.0, maxit: int = 500) -> OptimResult:
-    """R's Nelder–Mead minimiser, ported literally (1-based indices kept as H, L)."""
+          gamma: float = 2.0, maxit: int = 500, big: float = _BIG) -> OptimResult:
+    """R's Nelder–Mead minimiser, ported literally (1-based indices kept as H, L).
+    Non-finite values count as ``big``: R's 1e35, or inf, so that no
+    infeasible point can beat a feasible one with a value above 1e35."""
     bvec = np.array(par, dtype=float)
     n = bvec.size
     if maxit <= 0:
@@ -77,7 +80,7 @@ def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
 
     def ev(x):
         v = float(fn(x))
-        return v if math.isfinite(v) else _BIG
+        return v if math.isfinite(v) else big
 
     while True:
         if calcvert:
@@ -158,49 +161,67 @@ def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
     return OptimResult(P[:n, L - 1].copy(), float(P[n1 - 1, L - 1]), funcount, fail)
 
 
+Scale = Callable[[np.ndarray], "np.ndarray | tuple"]
+
+
 def nmmin_restarted(fn: Callable[[np.ndarray], float], par, restarts: int,
-                    **control) -> OptimResult:
-    """``nmmin``, restarted from its own solution (a fresh simplex escapes
-    Nelder–Mead stalls) until the value stops improving, at most ``restarts`` times."""
-    res = nmmin(fn, par, **control)
+                    scale: Scale | None = None, **control) -> OptimResult:
+    """``nmmin`` around ``par`` in units of ``scale(par)``, each parameter's
+    natural size there (default 1), so that the first simplex steps ``0.1 *
+    scale(par)`` whatever the parameters' magnitudes (R's: ``0.1 * max |par|``
+    in every direction). Restarted with a fresh simplex around its own solution
+    (which escapes Nelder–Mead stalls) until the value stops improving, at most
+    ``restarts`` times."""
+    def run(centre):
+        s = np.ones(centre.size) if scale is None else np.asarray(scale(centre), float)
+        r = nmmin(lambda t: fn(centre + s * t), np.zeros(centre.size), **control)
+        return OptimResult(centre + s * r.par, r.value, r.fncount, r.convergence)
+
+    res = run(np.asarray(par, float))
     for _ in range(restarts):
-        again = nmmin(fn, res.par, **control)
+        again = run(res.par)  # never worse: it starts at res.par
         improved = again.value < res.value - 1e-12 * (abs(res.value) + 1e-12)
-        if again.value <= res.value:
-            res = OptimResult(again.par, again.value, res.fncount + again.fncount,
-                              again.convergence)
+        code = again.convergence if improved else min(res.convergence, again.convergence)
+        res = OptimResult(again.par, again.value, res.fncount + again.fncount, code)
         if not improved:
             break
     return res
 
 
 def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
-                 control: dict | None = None, hessian: bool = True):
+                 control: dict | None = None, hessian: bool = True,
+                 scale: Scale | None = None):
     """evir's ``optim(start, fn, hessian = TRUE)``: returns ``(OptimResult, varcov)``.
 
-    ``legacy=True`` runs Nelder–Mead once with R's defaults and R's Hessian
-    step; otherwise to ``reltol`` 1e-13 with restarts, and with a Hessian step
-    relative to each parameter (R's absolute 1e-3 ruins the standard errors of
-    small parameters, B15). ``control`` is ``optim(control = )``. ``varcov``
-    is None if not ``hessian``.
+    ``legacy=True`` runs R's Nelder–Mead once with R's defaults and R's Hessian
+    step. Otherwise each parameter is measured in units of ``scale(par)``, its
+    natural size (1 for a shape, the scale parameter for a scale or location
+    parameter), so that the fit does not depend on where the data lie or on
+    their units (B20): Nelder–Mead runs to ``reltol`` 1e-13 with restarts and
+    infeasible points at inf, and the Hessian step is ``1e-4 * scale`` at the
+    optimum (R's absolute 1e-3 ruins the standard errors of small parameters,
+    B15). ``control`` is ``optim(control = )``. ``varcov`` is None if not
+    ``hessian``.
     """
-    ctrl = {} if legacy else {"reltol": 1e-13, "maxit": 20000}
-    ctrl.update(control or {})
     try:
-        res = nmmin_restarted(fn, start, 0 if legacy else 5, **ctrl)
+        if legacy:
+            res = nmmin(fn, start, **(control or {}))
+        else:
+            res = nmmin_restarted(fn, start, 5, scale, reltol=1e-13, maxit=20000, big=math.inf,
+                                  **(control or {}))
     except ValueError as e:  # R's "function cannot be evaluated at initial parameters"
         raise ValueError("the likelihood cannot be evaluated at the starting values: the data "
                          "are probably degenerate (too few observations, constant values or "
                          "extreme ties)") from e
     if res.convergence:
-        warnings.warn("optimization may not have succeeded", RuntimeWarning, stacklevel=3)
+        warn("optimization may not have succeeded", RuntimeWarning)
     if not hessian:
         return res, None
-    ndeps = 1e-3 if legacy else 1e-4 * np.maximum(np.abs(res.par), 1e-6)
-    return res, inverse_hessian(fn, res.par, ndeps, stacklevel=4)
+    ndeps = 1e-3 if legacy else 1e-4 * (1.0 if scale is None else np.asarray(scale(res.par), float))
+    return res, inverse_hessian(fn, res.par, ndeps)
 
 
-def inverse_hessian(fn, par: np.ndarray, ndeps, *, stacklevel: int = 3) -> np.ndarray:
+def inverse_hessian(fn, par: np.ndarray, ndeps) -> np.ndarray:
     """``solve(optimHess(par, fn))``, evir's covariance matrix. NaN, with a
     warning, where R stops with an error."""
     try:
@@ -209,19 +230,19 @@ def inverse_hessian(fn, par: np.ndarray, ndeps, *, stacklevel: int = 3) -> np.nd
         msg = f"Hessian could not be computed: {e}"
     except np.linalg.LinAlgError:
         msg = "Hessian is singular; standard errors unavailable"
-    warnings.warn(msg, RuntimeWarning, stacklevel=stacklevel)
+    warn(msg, RuntimeWarning)
     return np.full((par.size, par.size), np.nan)
 
 
 def ses_from(varcov) -> np.ndarray:
     d = np.diag(varcov)
+    if np.any(d < 0):
+        warn("negative variance estimate; NaN standard error", RuntimeWarning)
     with np.errstate(invalid="ignore"):
-        if np.any(d < 0):
-            warnings.warn("negative variance estimate; NaN standard error", RuntimeWarning,
-                          stacklevel=3)
         return np.sqrt(d)
 
 
+@np.errstate(all="ignore")
 def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
           reltol: float = R_RELTOL, maxit: int = 100, ndeps: float = 1e-3) -> OptimResult:
     """R's BFGS (``vmmin`` in ``src/appl/optim.c``) with R's numerical

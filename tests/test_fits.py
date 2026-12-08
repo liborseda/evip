@@ -1,9 +1,7 @@
 """GPD / GEV / Gumbel fits against R's evir (tests/reference/fixtures/fits.json).
 
-* legacy=True must follow R's optimiser path: identical estimates and
-  log-likelihood (bit-exact in practice; asserted at 1e-12), and standard
-  errors from the same numerical Hessian (1e-6; finite differences amplify
-  the last-bit differences between R's long-double sums and ours).
+* legacy=True must follow R's optimiser path: identical estimates,
+  log-likelihood and standard errors (bit-exact in practice; asserted at 1e-12).
 * the default mode must reach the optimum: compared with R run at
   reltol = 1e-14 (the likelihood is flat to ~1e-12 there, so estimates agree
   to ~1e-6).
@@ -16,7 +14,7 @@ import pandas as pd
 import pytest
 from conftest import num, scalar
 
-from evip import load_dataset
+from evip import block_maxima, load_dataset
 from evip.bmax import gev, gumbel
 from evip.tails import gpd, riskmeasures
 
@@ -72,7 +70,7 @@ def test_gpd(fixture):
         assert fit.threshold == scalar(ref["threshold"])
         assert fit.n_exceed == int(scalar(ref["n_exceed"]))
         assert fit.p_less_thresh == scalar(ref["p_less_thresh"])
-        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-6, nll_atol=1e-9)
+        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
         assert fit.convergence == int(scalar(ref["converged"]))
 
         _check_fit(gpd(x, information="expected", legacy=True, **kw), case["ml_expected"],
@@ -110,7 +108,7 @@ def test_gev_and_gumbel(fixture):
         fit = gev(x, block=block, legacy=True)
         np.testing.assert_array_equal(fit.data, num(ref["maxima"]))  # same blocks, same order
         assert fit.n == int(scalar(ref["n"]))
-        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-6, nll_atol=1e-9)
+        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
 
         fit = gev(x, block=block)
         np.testing.assert_array_equal(np.sort(fit.data), np.sort(num(ref["maxima"])))
@@ -120,7 +118,7 @@ def test_gev_and_gumbel(fixture):
         if "gumbel" in case:
             g = gumbel(x, block=block, legacy=True)
             np.testing.assert_array_equal(g.data, num(case["gumbel"]["maxima"]))
-            _check_fit(g, case["gumbel"], par_rtol=1e-12, se_rtol=1e-6, nll_atol=1e-9)
+            _check_fit(g, case["gumbel"], par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
             _check_fit(gumbel(x, block=block), case["gumbel_tight"],
                        par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-8)
 
@@ -210,3 +208,30 @@ def test_b15_hessian_step_small_parameters():
     assert p.par_ses["xi"] == pytest.approx(g.par_ses["xi"], rel=1e-3)
     leg = pot(x, threshold=0.025, legacy=True)
     assert leg.par_ses["xi"] < 0.5 * g.par_ses["xi"]
+
+
+@pytest.mark.parametrize("shift, scale", [(1000.0, 1.0), (0.0, 1e-6), (1e5, 1e3)])
+def test_b20_fits_do_not_depend_on_location_or_units(shift, scale):
+    # evir: the 20-day maxima of Siemens returns give xi = 0.147, the same + 1000 give 0.101
+    bm = block_maxima(load_dataset("siemens"), 20)[0]
+    base, moved = gev(bm), gev(bm * scale + shift)
+    assert moved.par_ests["xi"] == pytest.approx(base.par_ests["xi"], abs=1e-5)
+    np.testing.assert_allclose(moved.par_ses.to_numpy() / [1, scale, scale],
+                               base.par_ses.to_numpy(), rtol=1e-4)
+    np.testing.assert_allclose(gumbel(bm * scale + shift).par_ses.to_numpy() / scale,
+                               gumbel(bm).par_ses.to_numpy(), rtol=1e-4)
+    d = load_dataset("danish")
+    g0, g1 = gpd(d, threshold=10), gpd(d * scale + shift, threshold=10 * scale + shift)
+    assert g1.par_ests["xi"] == pytest.approx(g0.par_ests["xi"], abs=1e-5)
+    np.testing.assert_allclose(g1.par_ses.to_numpy() / [1, scale], g0.par_ses.to_numpy(), rtol=1e-4)
+    if shift == 1000.0:
+        assert abs(gev(bm + shift, legacy=True).par_ests["xi"] - base.par_ests["xi"]) > 0.04
+
+
+def test_b19_gpd_moment_start_outside_the_support():
+    # the moment estimate puts the largest excess beyond the end point; evir stays at
+    # its starting value (likelihood 1e6) and R then fails on a singular Hessian
+    e = np.r_[np.random.default_rng(0).uniform(0.9, 1.1, 30), 2.5]
+    fit = gpd(e, threshold=0.0)
+    assert fit.convergence == 0 and fit.nllh_final < 26
+    assert gpd(e, threshold=0.0, legacy=True).nllh_final == 1e6

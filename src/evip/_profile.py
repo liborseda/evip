@@ -51,6 +51,9 @@ def grid_interval(xs, lps, lmax: float, conf: float, keep_conf: float) -> tuple[
     ``conf`` cut-off. Limited by the grid's range and resolution (B6, B7)."""
     xs, lps = np.asarray(xs, float), np.asarray(lps, float)
     keep = lps > lmax - chi2_cut(keep_conf)
+    if not keep.any():  # R: spline() fails with "zero non-NA points"
+        raise ValueError("no profile-likelihood grid point is near the maximum, so evir's "
+                         "interval is undefined; use legacy=False")
     sx, sy = spline(xs[keep], lps[keep], n=200)
     inside = sx[sy > lmax - chi2_cut(conf)]
     if inside.size == 0:  # R: min()/max() of nothing give Inf/-Inf (with a warning)
@@ -63,15 +66,18 @@ class Profile:
 
     Each evaluation starts from the first feasible of: the solution at the
     nearest ``z`` already evaluated, ``start``, ``fallback_starts``; then runs
-    R's Nelder–Mead to a tight tolerance, with restarts.
+    R's Nelder–Mead to a tight tolerance, with restarts, in units of ``scale``
+    (see :func:`~evip._optim.nmmin_restarted`).
     """
 
-    def __init__(self, nll_given: Callable, start, fallback_starts=()):
+    def __init__(self, nll_given: Callable, start, fallback_starts=(), scale=None):
         self.nll_given = nll_given
         self.start = np.atleast_1d(np.asarray(start, float))
         self.fallback = [np.atleast_1d(np.asarray(s, float)) for s in fallback_starts]
+        self.scale = scale
         self.points: dict[float, tuple[float, np.ndarray]] = {}
 
+    @np.errstate(all="ignore")
     def __call__(self, z: float) -> float:
         z = float(z)
         if z in self.points:
@@ -86,7 +92,7 @@ class Profile:
         if start is None:  # no feasible starting point: z is outside the model's range
             self.points[z] = (-math.inf, starts[0])
             return -math.inf
-        res = nmmin_restarted(fn, start, 3, reltol=1e-12, maxit=5000)
+        res = nmmin_restarted(fn, start, 3, self.scale, reltol=1e-12, maxit=5000, big=math.inf)
         self.points[z] = (-res.value, res.par)
         return -res.value
 
@@ -100,11 +106,13 @@ def profile_ci(prof: Profile, est: float, lmax: float, conf: float, se: float, *
                display_points=()) -> CIResult:
     """Profile-likelihood interval with the endpoints solved exactly (Brent).
 
-    Each endpoint is bracketed by steps of ``se * 2^j`` away from ``est``
-    (``fallback_step`` if ``se``, a delta-method standard error, is unusable).
-    A side still above the cut-off at ``lower_limit`` ends there; one that
-    never crosses it is infinite. ``display_points`` are evaluated afterwards so
-    that ``CIResult.profile`` spans what evir plots; they do not move the interval.
+    The profile is evaluated at ``est`` first (so the fit's parameters start
+    it), then each endpoint is bracketed by steps of ``se * 2^j`` away from
+    ``est`` (``fallback_step`` if ``se``, a delta-method standard error, is
+    unusable). A side still above the cut-off at ``lower_limit`` ends there;
+    one that never crosses it is infinite. ``display_points`` are evaluated
+    afterwards so that ``CIResult.profile`` spans what evir plots; they do not
+    move the interval.
     """
     step = se if math.isfinite(se) and se > 0 else fallback_step
     target = lmax - chi2_cut(conf)
@@ -112,6 +120,10 @@ def profile_ci(prof: Profile, est: float, lmax: float, conf: float, se: float, *
     def g(z):
         v = prof(z)
         return (v if math.isfinite(v) else -1e300) - target
+
+    if not g(est) > 0:
+        raise ValueError("the profile likelihood at the estimate is below the cut-off, so the "
+                         "fit is not at its maximum (not converged or degenerate)")
 
     def endpoint(direction, limit):
         prev = est

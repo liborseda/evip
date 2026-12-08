@@ -13,22 +13,30 @@ hand-written, so re-check them after changes that move results).
 ## Policy (decided by the user)
 - Fix evir bugs **by default**; `legacy=True` reproduces evir exactly.
 - Log every deviation in `docs/differences.md`; add bug ids to
-  `PORT_PLAN.md` §3 (B1–B18 used so far; next is B19).
+  `PORT_PLAN.md` §3 (B1–B20 used so far; next is B21).
 - Package name `evip`, Python >= 3.10, GPL-2.0-or-later.
 
 ## How the code is organised
-- `_rcompat.py`: exact R helpers (`ppoints`, `seq_length`, `r_mean`, `r_var`,
-  `r_pow` (scalar `^`), `fmingr`, `optimhess`, fmm `spline`, `lowess`, `acf`).
+- `_rcompat.py`: R helpers, bit-exact down to R's order of rounding (`seq_sum`
+  adds in sequence; `r_sum`/`r_mean`/`r_var` in `LDOUBLE` = `np.longdouble`,
+  R's long double; `r_pow` = R's `^`: `x * x` for 2, libm `pow` otherwise, with
+  R's Inf/NaN where Python raises or C differs; `r_exp`, `r_log` likewise),
+  `ppoints`, `seq_length`, `fmingr`, `optimhess`, fmm `spline`, `lowess`, `acf`.
+  Tested for exact equality with R.
 - `_optim.py`: literal ports of R's Nelder–Mead `nmmin` and BFGS `vmmin`;
   `nmmin_restarted` (the one restart loop); `minimize_nll(fn, start, legacy=,
-  control=)` = evir's `optim(..., hessian=TRUE)` and returns `(result, varcov)`
-  (`inverse_hessian`: NaN plus a warning where R stops). Legacy: R defaults +
-  absolute Hessian step 1e-3; default: reltol 1e-13 with restarts + relative
-  Hessian step (B15).
-- Legacy likelihoods are written with scalar `math` functions and `math.fsum`
-  (approximates R's long-double sums; `bvpot` needs the exact sequential
-  long-double sum: `np.cumsum(..., dtype=np.longdouble)`); default likelihoods use numpy, `inf` for
-  infeasible points, ξ = 0 limits.
+  control=, scale=)` = evir's `optim(..., hessian=TRUE)` and returns
+  `(result, varcov)` (`inverse_hessian`: NaN plus a warning where R stops).
+  Legacy: R's `nmmin` once + absolute Hessian step 1e-3. Default: each
+  parameter in its natural unit, `scale(par)` (1 for ξ, σ or β for σ, β, μ;
+  B20), reltol 1e-13 with restarts, infeasible points at inf, Hessian step
+  `1e-4 * scale(optimum)` (B15). `Profile` takes the same `scale`.
+- Legacy likelihoods and formulas (the legacy distributions too, via
+  `distributions._evir`) are written for scalars in R's arithmetic: `math`
+  functions or `r_exp`/`r_log`, `r_pow` for `^`, `r_sum` for `sum`. Python's
+  `x ** 2` is libm `pow`, not R's `x * x`, and numpy's vectorised `exp`/`log`/
+  `pow` differ from libm in the last bit. Default likelihoods use numpy, `inf`
+  for infeasible points, ξ = 0 limits.
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
   `grid_interval` (evir's grid + spline, legacy) and `profile_ci` (exact
   endpoints; the shared tail of `gpd_q`, `gpd_sfall`, `rlevel_gev`).
@@ -38,7 +46,9 @@ hand-written, so re-check them after changes that move results).
   (`check_prob`, `check_conf`, `check_count`, `finite_values`, the `MIN_*` sizes,
   `SmallSampleWarning`). With `legacy=True` only inputs that make evir fail are
   rejected; the rules and their evidence are in `docs/differences.md`
-  ("Input checks"). New public functions should use it.
+  ("Input checks"). New public functions should use it. Its `warn()` is the
+  only way evip warns: it attributes the warning to the caller's line outside
+  evip (no hand-counted `stacklevel`).
 - Fit results keep R's `optim` code in `convergence` (0 = success);
   `converged` is a bool property (`ConvergenceMixin` in `_optim.py`).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
