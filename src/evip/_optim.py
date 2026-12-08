@@ -1,13 +1,8 @@
-"""Optimisation used by the fitting functions.
-
-``nmmin`` is a line-by-line port of R's Nelder–Mead (``nmmin`` in
-``src/appl/optim.c``), the method ``optim()`` uses by default and therefore
-the one behind every evir fit. With R's default control it follows the same
-path as R, so ``legacy=True`` fits reproduce evir's (not fully converged)
-estimates. The default evip mode runs the same algorithm to a much tighter
-tolerance, with restarts, so the estimate is the actual maximum-likelihood
-point.
-"""
+"""R's optimisers, ported line by line from ``src/appl/optim.c``: Nelder–Mead
+(``nmmin``, behind every evir fit) and BFGS (``vmmin``). With R's default
+control they follow R's path, so ``legacy=True`` fits reproduce evir's (not
+fully converged) estimates; by default the same algorithm runs to a much
+tighter tolerance, with restarts."""
 
 from __future__ import annotations
 
@@ -18,9 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._rcompat import optimhess
-
-__all__ = ["nmmin", "vmmin", "OptimResult", "ConvergenceMixin", "minimize_nll", "R_RELTOL"]
+from ._rcompat import fmingr, optimhess
 
 R_RELTOL = math.sqrt(np.finfo(float).eps)  # 1.490116e-08, R's default reltol
 _BIG = 1.0e35
@@ -35,19 +28,13 @@ class OptimResult:
 
 
 class ConvergenceMixin:
-    """For fit results that keep R's ``optim`` convergence code in ``convergence``.
-
-    The code follows R (and evir's ``$converged``): **0 means success**. The
-    ``converged`` property is the boolean reading of it, so that
-    ``if fit.converged:`` does what it says.
-    """
+    """``convergence`` is R's ``optim`` code (0 = success, as evir's
+    ``$converged``); ``converged`` reads it as a bool, None if no optimiser ran."""
 
     convergence: int | None
 
     @property
     def converged(self) -> bool | None:
-        """``True`` if the optimiser reported success (code 0); ``None`` if no
-        optimiser ran (probability-weighted-moment fits)."""
         return None if self.convergence is None else self.convergence == 0
 
 
@@ -171,63 +158,59 @@ def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
     return OptimResult(P[:n, L - 1].copy(), float(P[n1 - 1, L - 1]), funcount, fail)
 
 
+def nmmin_restarted(fn: Callable[[np.ndarray], float], par, restarts: int,
+                    **control) -> OptimResult:
+    """``nmmin``, restarted from its own solution (a fresh simplex escapes
+    Nelder–Mead stalls) until the value stops improving, at most ``restarts`` times."""
+    res = nmmin(fn, par, **control)
+    for _ in range(restarts):
+        again = nmmin(fn, res.par, **control)
+        improved = again.value < res.value - 1e-12 * (abs(res.value) + 1e-12)
+        if again.value <= res.value:
+            res = OptimResult(again.par, again.value, res.fncount + again.fncount,
+                              again.convergence)
+        if not improved:
+            break
+    return res
+
+
 def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
                  control: dict | None = None, hessian: bool = True):
-    """Minimise a negative log-likelihood the evir way.
+    """evir's ``optim(start, fn, hessian = TRUE)``: returns ``(OptimResult, varcov)``.
 
-    * ``legacy=True``: one ``nmmin`` run with R's defaults (``reltol`` 1.49e-8,
-      ``maxit`` 500), as ``optim(start, fn, hessian = TRUE)`` does.
-    * default: ``nmmin`` with ``reltol`` 1e-13 and ``maxit`` 20000, restarted
-      from its own solution until the value stops improving.
-
-    ``control`` overrides ``reltol``/``abstol``/``maxit``/``alpha``/``beta``/
-    ``gamma``, like ``optim(control = )``. Returns ``(OptimResult, hessian)``.
-    The Hessian is R's ``optimHess`` at the solution, or None if it cannot be
-    computed (a warning is issued).
+    ``legacy=True`` runs Nelder–Mead once with R's defaults and R's Hessian
+    step; otherwise to ``reltol`` 1e-13 with restarts, and with a Hessian step
+    relative to each parameter (R's absolute 1e-3 ruins the standard errors of
+    small parameters, B15). ``control`` is ``optim(control = )``. ``varcov``
+    is None if not ``hessian``.
     """
     ctrl = {} if legacy else {"reltol": 1e-13, "maxit": 20000}
     ctrl.update(control or {})
     try:
-        res = nmmin(fn, start, **ctrl)
+        res = nmmin_restarted(fn, start, 0 if legacy else 5, **ctrl)
     except ValueError as e:  # R's "function cannot be evaluated at initial parameters"
         raise ValueError("the likelihood cannot be evaluated at the starting values: the data "
                          "are probably degenerate (too few observations, constant values or "
                          "extreme ties)") from e
-    if not legacy:
-        for _ in range(5):  # restarts: a fresh simplex escapes NM stagnation
-            again = nmmin(fn, res.par, **ctrl)
-            improved = again.value < res.value - 1e-12 * (abs(res.value) + 1e-12)
-            if again.value <= res.value:
-                res = OptimResult(again.par, again.value, res.fncount + again.fncount,
-                                  again.convergence)
-            if not improved:
-                break
     if res.convergence:
         warnings.warn("optimization may not have succeeded", RuntimeWarning, stacklevel=3)
-    hess = None
-    if hessian:
-        # R's optimHess uses an absolute step of 1e-3, which is far too large
-        # for small parameters (e.g. scales of daily returns, ~1e-3) and gives
-        # badly wrong standard errors (B15). Default: a step relative to each
-        # parameter.
-        ndeps = 1e-3 if legacy else 1e-4 * np.maximum(np.abs(res.par), 1e-6)
-        try:
-            hess = optimhess(fn, res.par, ndeps=ndeps)
-        except FloatingPointError as e:
-            warnings.warn(f"Hessian could not be computed: {e}", RuntimeWarning, stacklevel=3)
-    return res, hess
+    if not hessian:
+        return res, None
+    ndeps = 1e-3 if legacy else 1e-4 * np.maximum(np.abs(res.par), 1e-6)
+    return res, inverse_hessian(fn, res.par, ndeps, stacklevel=4)
 
 
-def invert_hessian(hess) -> np.ndarray:
-    """``solve(hessian)`` with NaNs when singular (R would stop with an error)."""
-    if hess is None:
-        return None
+def inverse_hessian(fn, par: np.ndarray, ndeps, *, stacklevel: int = 3) -> np.ndarray:
+    """``solve(optimHess(par, fn))``, evir's covariance matrix. NaN, with a
+    warning, where R stops with an error."""
     try:
-        return np.linalg.inv(hess)
+        return np.linalg.inv(optimhess(fn, par, ndeps=ndeps))
+    except FloatingPointError as e:
+        msg = f"Hessian could not be computed: {e}"
     except np.linalg.LinAlgError:
-        warnings.warn("Hessian is singular; standard errors unavailable", RuntimeWarning,
-                      stacklevel=3)
-        return np.full_like(hess, np.nan)
+        msg = "Hessian is singular; standard errors unavailable"
+    warnings.warn(msg, RuntimeWarning, stacklevel=stacklevel)
+    return np.full((par.size, par.size), np.nan)
 
 
 def ses_from(varcov) -> np.ndarray:
@@ -237,22 +220,6 @@ def ses_from(varcov) -> np.ndarray:
             warnings.warn("negative variance estimate; NaN standard error", RuntimeWarning,
                           stacklevel=3)
         return np.sqrt(d)
-
-
-def _fmingr(fn, p, ndeps=1e-3):
-    # R's numerical gradient for optim() (central differences, absolute step)
-    df = np.empty_like(p)
-    x = p.copy()
-    for i in range(p.size):
-        x[i] = p[i] + ndeps
-        v1 = float(fn(x))
-        x[i] = p[i] - ndeps
-        v2 = float(fn(x))
-        df[i] = (v1 - v2) / (2 * ndeps)
-        if not math.isfinite(df[i]):
-            raise FloatingPointError(f"non-finite finite-difference value [{i + 1}]")
-        x[i] = p[i]
-    return df
 
 
 def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
@@ -269,7 +236,8 @@ def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
         raise ValueError("initial value in 'vmmin' is not finite")
     fmin = f
     funcount = gradcount = 1
-    g = _fmingr(fn, b, ndeps)
+    ndeps = np.full(n, float(ndeps))
+    g = fmingr(fn, b, ndeps)
     it = 1
     ilast = gradcount
     B = np.zeros((n, n))
@@ -315,7 +283,7 @@ def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
                 fmin = f
             if count < n:
                 fmin = f
-                g = _fmingr(fn, b, ndeps)
+                g = fmingr(fn, b, ndeps)
                 gradcount += 1
                 it += 1
                 D1 = 0.0

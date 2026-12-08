@@ -1,8 +1,4 @@
-"""Peaks over thresholds as a point process (evir ``potpp.R``).
-
-The diagnostic plots (evir ``plot.potd``) follow in phase 7; the data they
-show are available as :meth:`POTFit.gaps` and :meth:`POTFit.residuals`.
-"""
+"""Peaks over thresholds as a point process (evir ``potpp.R``)."""
 
 from __future__ import annotations
 
@@ -12,9 +8,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, ses_from
+from ._optim import ConvergenceMixin, minimize_nll, ses_from
 from ._rcompat import r_mean, r_var
-from ._validate import (MIN_EXCEEDANCES_POT, RELIABLE_EXCEEDANCES, check_count, warn_small)
+from ._validate import MIN_EXCEEDANCES_POT, RELIABLE_EXCEEDANCES, check_count, warn_small
 from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
 
 __all__ = ["POTFit", "pot"]
@@ -72,8 +68,7 @@ class POTFit(ConvergenceMixin):
         return "\n".join(lines)
 
     def plot(self, which: str = "points", **kwargs):
-        """Draw a diagnostic plot (see :func:`evip.plot.plot_pot`); needs matplotlib.
-        See :func:`evip.plot.plot_pot`."""
+        """Draw a diagnostic plot (:func:`evip.plot.plot_pot`); needs matplotlib."""
         from .plot import plot_pot
         return plot_pot(self, which, **kwargs)
 
@@ -118,28 +113,17 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     anything else is treated as observed at times ``0, 1, …`` (evir:
     ``times = 1:n``). Give either ``threshold`` or ``nextremes``.
 
-    ``run`` declusters the exceedances first (:func:`decluster`): a new
-    cluster starts after a gap longer than ``run`` time units, and only
-    cluster maxima are fitted. As in evir, ``p_less_thresh`` is computed from
-    all exceedances, before declustering.
+    ``run`` declusters the exceedances first (:func:`decluster`) and only the
+    cluster maxima are fitted; ``p_less_thresh`` counts all exceedances, as in
+    evir.
 
-    Differences from evir (``legacy=True`` reproduces evir's optimiser path and
-    likelihood):
-
-    * the optimum is found to high accuracy (B11);
-    * ξ = 0 uses the limiting likelihood, and points where
-      ``1 + xi (u - mu) / sigma <= 0`` are infeasible (evir evaluates a NaN
-      there, which its optimiser treats as a large value);
-    * a numeric (non-date) index is used in its own units; evir would read a
-      numeric ``times`` attribute as seconds since 1970;
-    * an index that is not sorted is sorted by time, with a warning (B18);
-      evir takes the span from the first and last rows, whatever their times;
-    * at least 4 exceedances (after declustering) are needed, 2 with
-      ``legacy=True``, and a :class:`~evip.SmallSampleWarning` is given below
-      15, since the likelihood is often degenerate for so few.
+    By default the optimum is found accurately (B11), ξ = 0 is the limiting
+    likelihood, a numeric index keeps its units, an unsorted index is sorted
+    (B18) and at least 4 exceedances are needed, with a
+    :class:`~evip.SmallSampleWarning` below 15. ``legacy=True`` reproduces
+    evir's optimiser path and likelihood (``docs/differences.md``).
     """
-    s = time_ordered(as_series(data), "data")
-    s = s[~s.isna()]
+    s = time_ordered(as_series(data), "data").dropna()
     n = len(s)
     check_count(n, 2, "point-process fit needs observations")
     if np.isinf(s.to_numpy()).any():
@@ -185,9 +169,8 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     betahat = 0.5 * xbar * (((xbar * xbar) / s2) + 1)
     scale0 = betahat / (1 + shape0 * extra)
     nll = _pp_nll_legacy if legacy else _pp_nll
-    res, hess = minimize_nll(lambda th: nll(th, exc, threshold, span),
-                             [shape0, scale0, 0.0], legacy=legacy, control=control)
-    varcov = invert_hessian(hess) if hess is not None else np.full((3, 3), np.nan)
+    res, varcov = minimize_nll(lambda th: nll(th, exc, threshold, span),
+                               [shape0, scale0, 0.0], legacy=legacy, control=control)
     xi, sigma, mu = res.par
     beta = sigma + xi * (threshold - mu)
     return POTFit(n=n, period=period, data=exc_s, span=span, threshold=threshold,

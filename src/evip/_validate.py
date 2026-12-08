@@ -1,28 +1,12 @@
-"""Argument checks shared by the public functions.
-
-They turn what used to surface as ``ZeroDivisionError``, ``OverflowError``,
-``TypeError`` or "function cannot be evaluated at initial parameters" into a
-``ValueError`` that says what is wrong (see ``docs/differences.md``, "Input
-checks").
-
-Samples with no more observations than the model has parameters are rejected
-when ``legacy=False``, and a :class:`SmallSampleWarning` is given for samples
-that are small but not hopeless. With ``legacy=True`` only inputs that make
-evir itself fail are rejected, so that evir's numbers are reproduced whenever
-evir returns any.
-"""
+"""Argument checks of the public functions: a ``ValueError`` that says what is
+wrong instead of a failure deep inside (``docs/differences.md``, "Input
+checks"). With ``legacy=True`` only inputs that make evir fail are rejected."""
 
 from __future__ import annotations
 
-import math
 import warnings
 
 import numpy as np
-
-__all__ = ["SmallSampleWarning", "MIN_MAXIMA_GEV", "MIN_MAXIMA_GUMBEL",
-           "MIN_EXCEEDANCES_GPD", "MIN_EXCEEDANCES_POT", "RELIABLE_MAXIMA",
-           "RELIABLE_EXCEEDANCES", "finite_values", "check_prob", "check_conf",
-           "check_count", "check_k_blocks", "warn_small"]
 
 # Number of parameters + 1. At 3 block maxima 93-95% of simulated GEV fits are
 # degenerate (sigma ~ 0, no standard errors); at 3 exceedances 70-78% of GPD fits.
@@ -37,9 +21,7 @@ RELIABLE_EXCEEDANCES = 15
 
 
 class SmallSampleWarning(UserWarning):
-    """The sample is small enough that the maximum-likelihood fit is often
-    degenerate. Filter it with ``warnings.simplefilter("ignore",
-    evip.SmallSampleWarning)``."""
+    """The sample is so small that the maximum-likelihood fit is often degenerate."""
 
 
 def finite_values(x, what: str = "data") -> np.ndarray:
@@ -51,19 +33,14 @@ def finite_values(x, what: str = "data") -> np.ndarray:
     return a
 
 
-def _bad(values, ok) -> str:
-    values = np.asarray(values, dtype=float).ravel()
-    shown = values[~ok.ravel()][:3]
-    return ", ".join(f"{v:g}" for v in shown)
-
-
 def check_prob(p, name: str = "p") -> np.ndarray:
     """``p`` as a float array, all values strictly between 0 and 1 (NaN is not)."""
     a = np.asarray(p, dtype=float)
     ok = (a > 0) & (a < 1)
     if a.size == 0 or not ok.all():
+        bad = ", ".join(f"{v:g}" for v in a[~ok][:3])
         raise ValueError(f"{name} must be strictly between 0 and 1"
-                         + (f", got {_bad(a, ok)}" if a.size else ""))
+                         + (f", got {bad}" if bad else ""))
     return a
 
 
@@ -92,11 +69,3 @@ def warn_small(n: int, reliable: int, what: str, *, stacklevel: int = 3) -> None
         warnings.warn(f"only {n} {what}: the maximum-likelihood fit is unreliable below about "
                       f"{reliable} and often degenerate (sigma near 0, no standard errors)",
                       SmallSampleWarning, stacklevel=stacklevel)
-
-
-def check_k_blocks(k_blocks) -> float:
-    """A return period in blocks: a finite number greater than 1."""
-    k = float(k_blocks)
-    if not (math.isfinite(k) and k > 1):
-        raise ValueError(f"k_blocks must be a number greater than 1, got {k:g}")
-    return k

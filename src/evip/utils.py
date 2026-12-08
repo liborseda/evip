@@ -94,10 +94,8 @@ def decluster(series, run: float) -> pd.Series:
     ``times`` attribute.
 
     Raises ``ValueError`` if there is at most one gap longer than ``run``
-    (R: "Decluster parameter too large").
-
-    The diagnostic picture (R's ``picture = TRUE``) is in
-    :mod:`evip.plot` (phase 7).
+    (R: "Decluster parameter too large"). R's ``picture = TRUE`` is
+    :func:`evip.plot.plot_decluster`.
     """
     s = time_ordered(as_series(series), "series")
     if run is None or not np.isfinite(run):
