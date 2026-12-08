@@ -287,10 +287,15 @@ after plotting).
 * `gpd` drops NaNs and raises `ValueError` with fewer than 2 exceedances.
 * If the numerical Hessian cannot be computed, or is singular, evip returns
   NaN standard errors with a warning; R stops with an error.
-* Fit results are dataclasses (`GPDFit`, `GEVFit`) with the fields of evir's
-  lists (`par_ests`, `par_ses`, `varcov`, `nllh_final`, `converged`, …;
+* Fit results are dataclasses (`GPDFit`, `GEVFit`, `POTFit`, `GPDBivFit`) with
+  the fields of evir's lists (`par_ests`, `par_ses`, `varcov`, `nllh_final`, …;
   dots become underscores). `par_ests`/`par_ses` are pandas Series indexed by
   parameter name.
+* evir's `converged` element is R's `optim` convergence **code** (0 = success,
+  1 = iteration limit, 10 = degenerate simplex), so `if fit$converged` is true
+  for a *failed* fit. evip keeps the code as `fit.convergence` (`None` for
+  `method="pwm"`, where no optimiser runs) and makes `fit.converged` a
+  read-only `bool` (`True` for code 0, `None` when there is no code).
 
 ## Planned
 Phase 8: guides. See `PORT_PLAN.md`.

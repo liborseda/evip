@@ -63,7 +63,7 @@ bvpot, plot, datasets`.
    separate functions.
 3. **Result objects** are dataclasses (`GPDFit`, `GEVFit`, `POTFit`,
    `BivGPDFit`) with the same fields as the R lists (`par_ests`, `par_ses`,
-   `varcov`, `nllh_final`, `converged`, `threshold`, `p_less_thresh`, …) and a
+   `varcov`, `nllh_final`, `convergence`, `threshold`, `p_less_thresh`, …) and a
    readable `summary()`.
 4. **Time series.** R's `times` attribute becomes a `pandas.Series` with a
    `DatetimeIndex`; a plain array or Series means "no dates", as in R.

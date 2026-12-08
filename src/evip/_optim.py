@@ -20,7 +20,7 @@ import numpy as np
 
 from ._rcompat import optimhess
 
-__all__ = ["nmmin", "vmmin", "OptimResult", "minimize_nll", "R_RELTOL"]
+__all__ = ["nmmin", "vmmin", "OptimResult", "ConvergenceMixin", "minimize_nll", "R_RELTOL"]
 
 R_RELTOL = math.sqrt(np.finfo(float).eps)  # 1.490116e-08, R's default reltol
 _BIG = 1.0e35
@@ -32,6 +32,23 @@ class OptimResult:
     value: float
     fncount: int
     convergence: int  # 0 = ok, 1 = maxit reached, 10 = degenerate simplex (R codes)
+
+
+class ConvergenceMixin:
+    """For fit results that keep R's ``optim`` convergence code in ``convergence``.
+
+    The code follows R (and evir's ``$converged``): **0 means success**. The
+    ``converged`` property is the boolean reading of it, so that
+    ``if fit.converged:`` does what it says.
+    """
+
+    convergence: int | None
+
+    @property
+    def converged(self) -> bool | None:
+        """``True`` if the optimiser reported success (code 0); ``None`` if no
+        optimiser ran (probability-weighted-moment fits)."""
+        return None if self.convergence is None else self.convergence == 0
 
 
 def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,

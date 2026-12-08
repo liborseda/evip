@@ -50,7 +50,7 @@ def _check(f, r, rel_par=1e-10, rel_se=1e-8):
     for k in ("par_ses1", "par_ses2"):
         np.testing.assert_allclose(getattr(f, k).to_numpy(), num(r[k]), rtol=rel_se)
     assert f.nllh_final == pytest.approx(scalar(r["nllh_final"]), rel=1e-13)
-    assert f.converged == scalar(r["converged"])
+    assert f.convergence == scalar(r["converged"])
 
 
 def test_legacy_matches_r(cases):

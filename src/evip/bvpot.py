@@ -26,7 +26,8 @@ import numpy as np
 import pandas as pd
 from scipy import optimize
 
-from ._optim import invert_hessian, minimize_nll, nmmin, OptimResult, ses_from, vmmin
+from ._optim import (ConvergenceMixin, invert_hessian, minimize_nll, nmmin, OptimResult,
+                     ses_from, vmmin)
 from ._rcompat import optimhess
 from .tails import GPDFit, _rpow, gpd
 
@@ -34,7 +35,7 @@ __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
 
 
 @dataclass
-class GPDBivFit:
+class GPDBivFit(ConvergenceMixin):
     """Result of :func:`gpdbiv` (evir class ``"gpdbiv"``)."""
 
     n: int
@@ -54,7 +55,7 @@ class GPDBivFit:
     par_ses1: pd.Series
     par_ests2: pd.Series
     par_ses2: pd.Series
-    converged: int
+    convergence: int  # R's optim code (0 = success)
     nllh_final: float
     global_fit: bool
     varcov: np.ndarray  # of alpha, or of (alpha, xi1, beta1, xi2, beta2) if global
@@ -82,7 +83,7 @@ class GPDBivFit:
             for k in e.index:
                 lines.append(f"{k + str(i):8s}{e[k]:14.6g}{s[k]:14.6g}")
         lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
-                     f"convergence code {self.converged}")
+                     f"convergence code {self.convergence}")
         return "\n".join(lines)
 
     def plot(self, which: str = "survival", **kwargs):
@@ -323,7 +324,7 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
         u1=uu[0], ne1=out1.n_exceed, lambda1=lam1, u2=uu[1], ne2=out2.n_exceed,
         lambda2=lam2, alpha=float(par[0]), alpha_se=float(ses[0]),
         par_ests1=pe1, par_ses1=ps1, par_ests2=pe2, par_ses2=ps2,
-        converged=res.convergence, nllh_final=res.value, global_fit=global_fit,
+        convergence=res.convergence, nllh_final=res.value, global_fit=global_fit,
         varcov=varcov, margins=(out1, out2), legacy=legacy)
 
 

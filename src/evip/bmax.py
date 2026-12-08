@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ._optim import invert_hessian, minimize_nll, nmmin, ses_from
+from ._optim import ConvergenceMixin, invert_hessian, minimize_nll, nmmin, ses_from
 from ._profile import CIResult, Profile, grid_interval, root_interval
 from ._rcompat import r_mean, r_var
 from .utils import as_series, block_maxima
@@ -23,7 +23,7 @@ _EULER = 0.57722  # the constant evir uses for the moment starting values
 
 
 @dataclass
-class GEVFit:
+class GEVFit(ConvergenceMixin):
     """Result of :func:`gev` or :func:`gumbel` (evir class ``"gev"``).
 
     ``par_ests``/``par_ses`` are indexed ``["xi", "sigma", "mu"]`` for a GEV
@@ -37,7 +37,7 @@ class GEVFit:
     par_ests: pd.Series
     par_ses: pd.Series
     varcov: np.ndarray
-    converged: int
+    convergence: int  # R's optim code (0 = success)
     nllh_final: float
     legacy: bool = False
     dist: str = field(default="gev")
@@ -51,7 +51,7 @@ class GEVFit:
         for k in self.par_ests.index:
             lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{self.par_ses[k]:14.6g}")
         lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
-                     f"convergence code {self.converged}")
+                     f"convergence code {self.convergence}")
         return "\n".join(lines)
 
     def plot(self, which: str = "residuals", **kwargs):
@@ -166,7 +166,7 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
     return GEVFit(n_all=n_all, n=x.size, data=x, block=block,
                   par_ests=pd.Series(res.par, index=names),
                   par_ses=pd.Series(ses_from(varcov), index=names),
-                  varcov=varcov, converged=res.convergence, nllh_final=res.value,
+                  varcov=varcov, convergence=res.convergence, nllh_final=res.value,
                   legacy=legacy, dist="gev")
 
 
@@ -188,7 +188,7 @@ def gumbel(data, block: int | str | None = None, *, legacy: bool = False,
     return GEVFit(n_all=n_all, n=x.size, data=x, block=block,
                   par_ests=pd.Series(res.par, index=names),
                   par_ses=pd.Series(ses_from(varcov), index=names),
-                  varcov=varcov, converged=res.convergence, nllh_final=res.value,
+                  varcov=varcov, convergence=res.convergence, nllh_final=res.value,
                   legacy=legacy, dist="gumbel")
 
 
