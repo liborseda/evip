@@ -46,10 +46,13 @@ hand-written, so re-check them after changes that move results).
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
   commit and push to `main` after every piece of work. The laptop
-  (`omarchy`, Arch/Omarchy, clone at `~/code/evip`) pulls by itself via a
-  systemd user timer (`evip-pull.timer`, `git pull --ff-only` every 10 min).
-  If Remote Control offers the laptop's `evip` folder (`list_computer_folders`),
-  also run `git pull --ff-only` there after pushing. Otherwise tell the user
-  the commit is pushed and that the laptop picks it up within ~10 minutes.
+  (`omarchy`, Arch/Omarchy, clone at `~/code/evip`) does **not** pull by
+  itself: no timer or hook is installed there (an earlier version of this
+  file claimed a systemd timer; it was never set up). As of 2026-12-08
+  `list_computer_folders` lists its `evip` folder as `not_available`, so cloud
+  sessions cannot pull there either. After pushing, tell the user the commit
+  is on GitHub and to run `cd ~/code/evip && git pull`. `CODE_REVIEW.md`
+  (Appendix A) has a one-time systemd timer they can install. If Remote
+  Control ever offers the folder, run `git pull --ff-only` there after pushing.
 - Commit messages end with the session's Co-Authored-By / Claude-Session lines.
 - Keep tool output small (grep test summaries; avoid printing fixtures).
