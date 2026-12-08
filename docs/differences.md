@@ -205,6 +205,11 @@ digit. `legacy=True` keeps R's step.
   numeric `times` attribute as seconds since 1970.
 * As in evir, `p_less_thresh` counts all exceedances (before declustering) and
   the span is `last - first` time.
+* B18: evir takes the span, the gaps and the clusters from consecutive rows, so
+  an unsorted time index gives numbers that depend on the row order. evip sorts
+  the series by time (stable) and warns; missing times raise `ValueError`.
+  This applies with `legacy=True` too: evir's numbers for unsorted times are
+  meaningless, and evir's own time series are always ordered.
 * `POTFit.gaps()` and `POTFit.residuals()` give the data of evir's
   `plot.potd` diagnostics; the plots come in phase 7.
 * evir prints a hint to rescale data when the threshold is above 10; evip
@@ -282,7 +287,8 @@ after plotting).
 * `decluster(series, run)` returns a `pandas.Series` indexed by time; gaps are
   in days for a `DatetimeIndex`. A plain array is accepted and treated as
   observed at times `0, 1, …` (R requires a `times` attribute). The
-  `picture` diagnostics move to the plotting module (phase 7).
+  `picture` diagnostics move to the plotting module (phase 7). An unsorted
+  index is sorted by time with a warning (B18).
 
 * `gpd` drops NaNs and raises `ValueError` with fewer than 2 exceedances.
 * If the numerical Hessian cannot be computed, or is singular, evip returns
