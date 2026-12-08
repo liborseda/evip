@@ -10,7 +10,7 @@ from scipy import optimize, stats
 
 from evip import load_dataset
 from evip.bmax import _gev_nll, gev, rlevel_gev
-from evip.pot import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, shape
+from evip.tails import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, shape
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 

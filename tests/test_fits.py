@@ -18,7 +18,7 @@ from conftest import num, scalar
 
 from evip import load_dataset
 from evip.bmax import gev, gumbel
-from evip.pot import gpd, riskmeasures
+from evip.tails import gpd, riskmeasures
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 

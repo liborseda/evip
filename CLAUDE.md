@@ -30,9 +30,11 @@ hand-written, so re-check them after changes that move results).
 - `_profile.py`: `CIResult`, `Profile` (warm-started profile likelihood),
   `grid_interval` (evir's grid + spline), `root_interval` (exact endpoints).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
-  block_maxima), `eda`, `bmax`, `pot`, `potpp`, `bvpot`, `datasets`; `plot`
+  block_maxima), `eda`, `bmax`, `tails` (evir's pot.R: gpd, riskmeasures, shape, quant,
+  gpd_q, gpd_sfall), `potpp` (the function `pot`), `bvpot`, `datasets`; `plot`
   (matplotlib, imported lazily; `which=` replaces evir's menus).
-- `evip.pot` must stay the *function*: `__init__` imports `potpp` last.
+- No module shares its name with a public function (`evip.pot` is the function
+  from `potpp.py`; the GPD tools live in `tails.py`); `tests/test_api.py` guards it.
 
 ## Testing
 - `tests/reference/generate_reference.R` → bit-exact JSON fixtures (hex
