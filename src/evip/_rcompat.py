@@ -329,4 +329,5 @@ def acf(x, lag_max: int | None = None) -> np.ndarray:
     d = x - float(seq_sum(x, LDOUBLE) / n)  # colMeans
     c = np.array([seq_sum(d[k:] * d[: n - k]) / n for k in range(lag_max + 1)])
     se = math.sqrt(c[0])
-    return np.clip(c / (se * se), -1.0, 1.0)
+    with np.errstate(invalid="ignore"):  # a constant series: 0/0, NaN as in R
+        return np.clip(c / (se * se), -1.0, 1.0)

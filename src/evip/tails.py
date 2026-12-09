@@ -203,6 +203,9 @@ def riskmeasures(fit, p) -> pd.DataFrame:
 
 # ===================================================================== helpers
 def _params(fit) -> tuple[float, float, float]:
+    """``(u, xi, beta)`` of a GPD tail fit."""
+    if not all(hasattr(fit, a) for a in ("threshold", "par_ests", "p_less_thresh", "data")):
+        raise TypeError("fit must be a GPD tail fit (gpd or pot result)")
     return float(fit.threshold), float(fit.par_ests["xi"]), float(fit.par_ests["beta"])
 
 
@@ -407,12 +410,6 @@ def _tail_ci(fit, a, est, nll_given, fallbacks, ci_p, xmax, extend, like_num) ->
                       display_points=_display_points(fit, u, xmax, extend, like_num))
 
 
-def _check_fit(fit):
-    for attr in ("threshold", "par_ests", "p_less_thresh", "data"):
-        if not hasattr(fit, attr):
-            raise TypeError("fit must be a GPD tail fit (gpd or pot result)")
-
-
 def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
           like_num: int = 50, *, tail: bool = True, xmax: float | None = None,
           extend: float = 1.5, legacy: bool = False) -> CIResult:
@@ -429,7 +426,6 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     edge of its plot (B6), and its Wald variance is wrong (B1).
     ``legacy=True`` reproduces both.
     """
-    _check_fit(fit)
     p = _one_prob(p)
     ci_p = check_conf(ci_p, "ci_p")
     check_choice(ci_type, ("likelihood", "wald"), "ci_type")
@@ -476,7 +472,6 @@ def gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50, *, tail: bo
     with a profile-likelihood interval; infinite (an error) for ξ ≥ 1. The
     interval differs from evir's as in :func:`gpd_q` (B6).
     """
-    _check_fit(fit)
     p = _one_prob(p)
     ci_p = check_conf(ci_p, "ci_p")
     u, xi, beta = _params(fit)

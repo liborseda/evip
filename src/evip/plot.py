@@ -88,7 +88,8 @@ def _sweep_plot(ax, k, est, band, thresholds, *, reverse, auto_scale, labels, xl
     if vals.size:
         pad = 0.04 * (np.ptp(vals) or 1.0)
         ax.set_ylim(vals.min() - pad, vals.max() + pad)
-    ax.set_xlim(index.min(), index.max())
+    if index.min() < index.max():
+        ax.set_xlim(index.min(), index.max())
     if reverse:
         from matplotlib.ticker import FuncFormatter
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{-v:g}"))
@@ -195,6 +196,8 @@ def plot_exindex(data, block, start: int = 5, end: int | None = None, reverse: b
     exceedance (evir ``exindex``)."""
     from .eda import exindex
     d = exindex(data, block, start=start, end=end, legacy=legacy)
+    if d.empty:
+        raise ValueError("no extremal index estimates with start <= K < end to plot")
     return _sweep_plot(ax, d["K"], d["theta"], None, d["un"], reverse=reverse,
                        auto_scale=auto_scale, labels=labels, xlabel="K",
                        ylabel=f"theta (block = {block})")

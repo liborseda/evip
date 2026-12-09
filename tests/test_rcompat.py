@@ -100,3 +100,4 @@ def test_acf_matches_r(fixture):
     d = rc.acf(np.arange(10.0) ** 2)
     assert d.size == 10 and d[0] == 1
     assert num(a["acf_default"]).size == rc.acf(np.ones(109) + np.arange(109) % 3).size
+    assert np.isnan(rc.acf(np.ones(5))).all()  # 0/0, quietly, as R
