@@ -166,6 +166,13 @@ def test_sweeps_draw_their_numbers():
         np.testing.assert_array_equal(_line(ax, i), r[["trial", col]].to_numpy(float))
 
 
+def test_degenerate_sweeps():
+    P.plot_shape(DANISH, models=1)  # one point: no matplotlib warning about the x range
+    P.plot_hill([1.0, 2.0, 3.0])
+    with pytest.raises(ValueError, match="no extremal index estimates"):
+        P.plot_exindex(DANISH, 50, start=100, end=10)
+
+
 def test_residual_plots(fits):
     fit = fits["pot"]
     ax = fit.plot("gaps")

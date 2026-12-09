@@ -104,6 +104,8 @@ def test_broadcasting_and_scalars():
     assert np.ndim(pgev(1.0, 0.2)) == 0
     assert pgev(np.zeros((2, 3)), np.array([0.1, 0.2, 0.3])).shape == (2, 3)
     assert np.isnan(pgpd(1.0, 0.2, beta=-1.0))
+    for f in FUNCS.values():  # NaN, without scipy's numpy warnings
+        assert np.isnan(f(0.5, 0.2, 0.0, 0.0))
 
 
 @pytest.mark.parametrize("xi", [-0.3, 0.0, 0.4])

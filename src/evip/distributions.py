@@ -15,7 +15,7 @@ inside the support for ``xi != 0`` but give NaN or meaningless values elsewhere
 (see ``docs/differences.md``, B2).
 
 All parameters broadcast against each other and against ``x``/``q``/``p``. A
-non-positive scale gives NaN.
+non-positive scale gives NaN, silently.
 """
 
 from __future__ import annotations
@@ -31,6 +31,13 @@ __all__ = ["dgev", "pgev", "qgev", "rgev", "dgpd", "pgpd", "qgpd", "rgpd"]
 def _out(v):
     v = np.asarray(v, dtype=float)
     return v[()] if v.ndim == 0 else v
+
+
+def _scipy(method, x, c, loc, scale):
+    """A ``scipy.stats`` distribution method; degenerate parameters (scale 0,
+    infinite location) give NaN without numpy's warnings."""
+    with np.errstate(all="ignore"):
+        return _out(method(x, np.asarray(c, dtype=float), loc=loc, scale=scale))
 
 
 def _evir(formula):
@@ -81,21 +88,21 @@ def dgev(x, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV density (evir ``dgev``)."""
     if legacy:
         return _dgev_evir(x, xi, mu, sigma)
-    return _out(stats.genextreme.pdf(x, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
+    return _scipy(stats.genextreme.pdf, x, -np.asarray(xi, dtype=float), mu, sigma)
 
 
 def pgev(q, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV distribution function (evir ``pgev``)."""
     if legacy:
         return _pgev_evir(q, xi, mu, sigma)
-    return _out(stats.genextreme.cdf(q, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
+    return _scipy(stats.genextreme.cdf, q, -np.asarray(xi, dtype=float), mu, sigma)
 
 
 def qgev(p, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     """GEV quantile function (evir ``qgev``)."""
     if legacy:
         return _qgev_evir(p, xi, mu, sigma)
-    return _out(stats.genextreme.ppf(p, -np.asarray(xi, dtype=float), loc=mu, scale=sigma))
+    return _scipy(stats.genextreme.ppf, p, -np.asarray(xi, dtype=float), mu, sigma)
 
 
 def rgev(n: int, xi=1.0, mu=0.0, sigma=1.0, *, random_state=None):
@@ -109,21 +116,21 @@ def dgpd(x, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD density (evir ``dgpd``)."""
     if legacy:
         return _dgpd_evir(x, xi, mu, beta)
-    return _out(stats.genpareto.pdf(x, np.asarray(xi, dtype=float), loc=mu, scale=beta))
+    return _scipy(stats.genpareto.pdf, x, xi, mu, beta)
 
 
 def pgpd(q, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD distribution function (evir ``pgpd``)."""
     if legacy:
         return _pgpd_evir(q, xi, mu, beta)
-    return _out(stats.genpareto.cdf(q, np.asarray(xi, dtype=float), loc=mu, scale=beta))
+    return _scipy(stats.genpareto.cdf, q, xi, mu, beta)
 
 
 def qgpd(p, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     """GPD quantile function (evir ``qgpd``)."""
     if legacy:
         return _qgpd_evir(p, xi, mu, beta)
-    return _out(stats.genpareto.ppf(p, np.asarray(xi, dtype=float), loc=mu, scale=beta))
+    return _scipy(stats.genpareto.ppf, p, xi, mu, beta)
 
 
 def rgpd(n: int, xi, mu=0.0, beta=1.0, *, random_state=None):

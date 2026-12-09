@@ -13,7 +13,7 @@ from scipy import optimize, stats
 from evip import load_dataset
 from evip._profile import Profile, profile_ci
 from evip.bmax import _gev_nll, gev, rlevel_gev
-from evip.tails import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, shape
+from evip.tails import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, riskmeasures, shape
 
 DATA = {"danish": lambda: load_dataset("danish"), "-bmw": lambda: -load_dataset("bmw"),
         "nidd.thresh": lambda: load_dataset("nidd.thresh"),
@@ -265,6 +265,13 @@ def test_tail_quantiles_must_lie_above_the_threshold():
     assert gpd_q(fit, 0.5, tail=False).lower > 10  # the excess distribution
     old = gpd(x, threshold=10, legacy=True)  # evir extrapolates below the threshold
     assert gpd_q(old, 0.5, ci_type="wald", legacy=True).estimate < 10
+
+
+def test_tail_functions_need_a_gpd_tail_fit():
+    block_fit = gev(load_dataset("nidd.annual"))
+    for f in (riskmeasures, gpd_q, gpd_sfall):
+        with pytest.raises(TypeError, match="GPD tail fit"):
+            f(block_fit, 0.99)
 
 
 def test_rlevel_legacy_at_xi_zero_is_the_gumbel_quantile():
