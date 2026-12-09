@@ -1,5 +1,6 @@
 """Helpers for loading the R reference fixtures (tests/reference/fixtures)."""
 
+import functools
 import json
 from pathlib import Path
 
@@ -20,9 +21,7 @@ def scalar(v):
 
 @pytest.fixture(scope="session")
 def fixture():
-    def load(name):
-        path = FIXTURES / f"{name}.json"
-        if not path.exists():
-            pytest.skip(f"R fixture {name} not generated (run tests/reference/generate_reference.R)")
-        return json.loads(path.read_text())
-    return load
+    """``fixture(name)``: the parsed ``fixtures/<name>.json``. The fixtures are
+    committed (regenerate them with ``reference/generate_reference.R``), so a
+    missing one is an error, not a skip."""
+    return functools.cache(lambda name: json.loads((FIXTURES / f"{name}.json").read_text()))

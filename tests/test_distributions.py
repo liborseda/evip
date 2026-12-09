@@ -62,20 +62,22 @@ def test_default_matches_r_inside_support(fixture):
             np.testing.assert_allclose(FUNCS[name](x[m], xi, loc, sc), num(c[name])[m], **tol)
         inner = (p > 0) & (p < 1)
         for name in ("qgev", "qgpd"):
-            np.testing.assert_allclose(FUNCS[name](p[inner], xi, loc, sc), num(c[name])[inner], **tol)
+            np.testing.assert_allclose(FUNCS[name](p[inner], xi, loc, sc), num(c[name])[inner],
+                                       **tol)
 
 
 def test_xi_zero_limits():
     x = np.linspace(-3, 8, 23)
-    np.testing.assert_allclose(pgev(x, 0.0), np.exp(-np.exp(-x)))
-    np.testing.assert_allclose(dgev(x, 0.0), np.exp(-x - np.exp(-x)))
+    tight = dict(rtol=1e-14)
+    np.testing.assert_allclose(pgev(x, 0.0), np.exp(-np.exp(-x)), **tight)
+    np.testing.assert_allclose(dgev(x, 0.0), np.exp(-x - np.exp(-x)), **tight)
     xp = x[x >= 0]
-    np.testing.assert_allclose(pgpd(xp, 0.0), 1 - np.exp(-xp))
-    np.testing.assert_allclose(dgpd(xp, 0.0), np.exp(-xp))
+    np.testing.assert_allclose(pgpd(xp, 0.0), 1 - np.exp(-xp), **tight)
+    np.testing.assert_allclose(dgpd(xp, 0.0), np.exp(-xp), **tight)
     p = np.array([0.01, 0.5, 0.99])
-    np.testing.assert_allclose(qgev(p, 0.0, 1.0, 2.0), 1 - 2 * np.log(-np.log(p)))
-    np.testing.assert_allclose(qgpd(p, 0.0, 1.0, 2.0), 1 - 2 * np.log1p(-p))
-    # continuity in xi
+    np.testing.assert_allclose(qgev(p, 0.0, 1.0, 2.0), 1 - 2 * np.log(-np.log(p)), **tight)
+    np.testing.assert_allclose(qgpd(p, 0.0, 1.0, 2.0), 1 - 2 * np.log1p(-p), **tight)
+    # continuity in xi: the change is O(xi), 9e-8 relative at x = -3
     np.testing.assert_allclose(pgev(x, 1e-9), pgev(x, 0.0), rtol=1e-7)
 
 
@@ -84,7 +86,7 @@ def test_support_outside():
     assert dgpd(3.0, -0.5) == 0 and pgpd(3.0, -0.5) == 1  # upper endpoint 2
     assert dgev(-5.0, 0.5) == 0 and pgev(-5.0, 0.5) == 0  # lower endpoint -2
     assert dgev(5.0, -0.5) == 0 and pgev(5.0, -0.5) == 1  # upper endpoint 2
-    assert qgpd(1.0, -0.5) == pytest.approx(2.0) and qgev(0.0, 0.5) == pytest.approx(-2.0)
+    assert qgpd(1.0, -0.5) == 2.0 and qgev(0.0, 0.5) == -2.0
 
 
 @pytest.mark.parametrize("xi", [-0.4, 0.0, 0.3, 1.2])
@@ -95,7 +97,7 @@ def test_density_integrates_and_quantile_inverts(xi):
         total, _ = integrate.quad(lambda t: d(t, xi, **kw), lo, hi, limit=200)
         assert total == pytest.approx(0.989, abs=1e-8)
         pp = np.array([0.001, 0.1, 0.5, 0.9, 0.999])
-        np.testing.assert_allclose(p(q(pp, xi, **kw), xi, **kw), pp, rtol=1e-10)
+        np.testing.assert_allclose(p(q(pp, xi, **kw), xi, **kw), pp, rtol=1e-12)
 
 
 def test_broadcasting_and_scalars():

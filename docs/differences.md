@@ -5,6 +5,12 @@ takes `legacy=True` to reproduce evir exactly. Each entry is tested: against R
 output for the legacy path, and against an independent calculation for the
 fixed path. Bug ids refer to `PORT_PLAN.md` §3.
 
+"Exactly" means bit for bit on x86-64 (R sums in 80-bit long double, which
+evip reproduces), with two sources of last-digit differences: standard errors
+(numpy and R invert the Hessian with different LAPACKs) and normal quantiles in
+Wald-type bounds (scipy's `norm.ppf` and R's `qnorm` differ by a few ulps). The
+tests hold those to 1e-14.
+
 ## Implemented
 
 ### B2 — distributions: ξ = 0 and the support
@@ -143,7 +149,8 @@ The block size `r` for calendar blocks is the mean length of all blocks but
 the "first and last". evir takes these in its string-key order (B4 above),
 evip in chronological order. `legacy=True` reproduces evir. (For `bmw`
 monthly blocks both give r = 22; it matters where the true first or last block
-is short.)
+is short: for daily data from 25 Oct 1990 to the end of 1991, evir leaves out
+November 1990 and October 1991 and gets r = 29 instead of 30.)
 
 ### EDA return values
 evir's EDA functions draw and return (invisibly) a few vectors. evip returns

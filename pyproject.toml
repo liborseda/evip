@@ -22,3 +22,5 @@ packages = ["src/evip"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# a warning is a failure unless the test expects it (deprecations are only shown)
+filterwarnings = ["error", "default::DeprecationWarning", "default::PendingDeprecationWarning"]

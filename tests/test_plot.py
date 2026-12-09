@@ -28,8 +28,6 @@ from evip import (  # noqa: E402
 from evip import plot as P  # noqa: E402
 from evip._rcompat import lowess, ppoints, spline  # noqa: E402
 
-pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
-
 DANISH = load_dataset("danish")
 BMW = -load_dataset("bmw")
 
@@ -58,7 +56,7 @@ def test_all_plots_draw(fits):
         lambda: P.plot_qplot(DANISH, threshold=10), lambda: P.plot_hill(DANISH, end=300),
         lambda: P.plot_records(DANISH), lambda: P.plot_exindex(BMW, "quarter"),
         lambda: P.plot_shape(DANISH, models=8, end=300),
-        lambda: P.plot_quant(DANISH, models=8, end=300),
+        lambda: P.plot_quant(DANISH, 0.999, models=8, end=300),
         lambda: P.plot_decluster(BMW[BMW > 0.03], 5),
         lambda: P.plot_rlevel_gev(f["nidd"], 100, which="data")[0],
         lambda: P.plot_gpd_sfall(f["gpd"], 0.99)[0],
@@ -91,16 +89,17 @@ def test_tailplot_draws_evir_curve(fits):
     pts, curve = _line(ax, 0), _line(ax, 1)
     data = np.sort(fit.data)
     np.testing.assert_array_equal(pts[:, 0], data)
-    np.testing.assert_allclose(pts[:, 1], (1 - fit.p_less_thresh) * (1 - ppoints(data.size)))
+    np.testing.assert_array_equal(pts[:, 1], (1 - fit.p_less_thresh) * (1 - ppoints(data.size)))
     xi, beta = fit.par_ests
-    np.testing.assert_allclose(curve[:, 1], (1 - fit.p_less_thresh)
-                               * (1 - pgpd(curve[:, 0], xi, fit.threshold, beta)), rtol=1e-12)
+    np.testing.assert_array_equal(curve[:, 1], (1 - fit.p_less_thresh)
+                                  * (1 - pgpd(curve[:, 0], xi, fit.threshold, beta)))
     c = ax.evip_curve
-    assert c["plotmax"] == pytest.approx(1.5 * data.max()) and c["alog"] == "xy"
+    assert c["plotmax"] == 1.5 * data.max() and c["alog"] == "xy"
     # evir's location/scale: the tail is a GPD with these parameters
     x = 50.0
     tail = (1 + c["shape"] * (x - c["location"]) / c["scale"]) ** (-1 / c["shape"])
-    assert tail == pytest.approx((1 - fit.p_less_thresh) * (1 - pgpd(x, xi, fit.threshold, beta)))
+    assert tail == pytest.approx((1 - fit.p_less_thresh) * (1 - pgpd(x, xi, fit.threshold, beta)),
+                                 rel=1e-12)
 
 
 def test_gpd_q_overlay(fits):
@@ -109,7 +108,7 @@ def test_gpd_q_overlay(fits):
     ref = gpd_q(fit, 0.999)
     assert (res.lower, res.estimate, res.upper) == (ref.lower, ref.estimate, ref.upper)
     vx = sorted(l.get_xdata()[0] for l in ax.get_lines()[2:5])
-    np.testing.assert_allclose(vx, [res.lower, res.estimate, res.upper])
+    assert vx == [res.lower, res.estimate, res.upper]
     prof, lmax = res.profile, res.max_loglik
     inside = prof[prof["loglik"] >= lmax - 3.841458820694124 / 2]["x"]
     assert inside.min() >= res.lower - 1e-6 and inside.max() <= res.upper + 1e-6
@@ -166,8 +165,8 @@ def test_sweeps_draw_their_numbers():
 def test_residual_plots(fits):
     fit = fits["pot"]
     ax = fit.plot("gaps")
-    np.testing.assert_allclose(_line(ax, 0)[:, 1], fit.gaps())
-    np.testing.assert_allclose(_line(ax, 1)[:, 1], lowess(fit.gaps())[1])
+    np.testing.assert_array_equal(_line(ax, 0)[:, 1], fit.gaps())
+    np.testing.assert_array_equal(_line(ax, 1)[:, 1], lowess(fit.gaps())[1])
     xi, beta = fits["gpd"].par_ests
     res = fits["gpd"].residuals()
     np.testing.assert_allclose(res, np.log1p(xi * (DANISH[DANISH > 10] - 10) / beta) / xi,
@@ -191,8 +190,8 @@ def test_bivariate_grid_matches_interpret(fits):
         assert surv[i, j] == pytest.approx(p["p12"], rel=1e-12, abs=1e-15)
         assert joint[i, j] == pytest.approx(1 - p["p1"] - p["p2"] + p["p12"], rel=1e-12)
     _, _, joint_l, surv_l = P._biv_grid(f, 1.1, legacy=True)
-    np.testing.assert_allclose(surv_l, surv, rtol=1e-6, atol=1e-12)
-    np.testing.assert_allclose(joint_l, joint, rtol=1e-12)
+    np.testing.assert_allclose(surv_l, surv, rtol=1e-10)
+    np.testing.assert_allclose(joint_l, joint, rtol=1e-14)
 
 
 def test_acf_plot_band():

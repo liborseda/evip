@@ -63,8 +63,13 @@ hand-written, so re-check them after changes that move results).
   floats) in `tests/reference/fixtures/`. Needs R + evir:
   `apt-get install -y r-base-core` then `R CMD INSTALL <evir clone>`. Each phase
   appends a section to that script (TZ=UTC, C collation are set at the top).
-- Tests: legacy == R (≈1e-12); default checked against R with tight
-  `control` and/or independent brute-force calculations.
+- Tests: legacy == R bit for bit (`assert_array_equal`; standard errors and
+  Wald bounds to 1e-14, see the top of `docs/differences.md`), which needs
+  x86-64 like the fixtures; default checked against R with tight `control`
+  and/or independent brute-force calculations. Keep tolerances near the real
+  gap: a loose one hides a lost R-exact sum.
+- Warnings fail the suite (`filterwarnings` in `pyproject.toml`): assert an
+  expected one with `pytest.warns`, or filter it by its message on the test.
 - Run: `.venv/bin/pytest -q` (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
 
 ## Conventions

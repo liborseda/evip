@@ -12,8 +12,6 @@ from conftest import num, scalar
 from evip import load_dataset
 from evip.bvpot import _bv_nll, _bv_nll_legacy, gpdbiv, interpret_gpdbiv
 
-pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
-
 B, S = -load_dataset("bmw"), -load_dataset("siemens")
 
 
@@ -32,7 +30,8 @@ def cases(fixture):
     return fixture("bvpot")["gpdbiv"]
 
 
-def _check(f, r, rel_par=1e-10, rel_se=1e-8):
+def _check(f, r):
+    # bit-exact but for the standard errors (matrix inversion: R's LAPACK vs numpy's)
     assert f.u1 == scalar(r["u1"]) and f.u2 == scalar(r["u2"])
     assert f.ne1 == scalar(r["ne1"]) and f.ne2 == scalar(r["ne2"])
     assert f.lambda1 == scalar(r["lambda1"]) and f.lambda2 == scalar(r["lambda2"])
@@ -40,13 +39,13 @@ def _check(f, r, rel_par=1e-10, rel_se=1e-8):
     np.testing.assert_array_equal(f.data2, num(r["data2"]))
     np.testing.assert_array_equal(f.delta1, num(r["delta1"]) == 1)
     np.testing.assert_array_equal(f.delta2, num(r["delta2"]) == 1)
-    assert f.alpha == pytest.approx(scalar(r["alpha"]), rel=rel_par)
-    assert f.alpha_se == pytest.approx(scalar(r["alpha_se"]), rel=rel_se)
+    assert f.alpha == scalar(r["alpha"])
+    assert f.alpha_se == pytest.approx(scalar(r["alpha_se"]), rel=1e-14)
     for k in ("par_ests1", "par_ests2"):
-        np.testing.assert_allclose(getattr(f, k).to_numpy(), num(r[k]), rtol=rel_par)
+        np.testing.assert_array_equal(getattr(f, k).to_numpy(), num(r[k]))
     for k in ("par_ses1", "par_ses2"):
-        np.testing.assert_allclose(getattr(f, k).to_numpy(), num(r[k]), rtol=rel_se)
-    assert f.nllh_final == pytest.approx(scalar(r["nllh_final"]), rel=1e-13)
+        np.testing.assert_allclose(getattr(f, k).to_numpy(), num(r[k]), rtol=1e-14)
+    assert f.nllh_final == scalar(r["nllh_final"])
     assert f.convergence == scalar(r["converged"])
 
 
@@ -56,14 +55,15 @@ def test_legacy_matches_r(cases):
         _check(f, c["default"])
         for pt in c["interpret"]:
             got = interpret_gpdbiv(f, scalar(pt["x"]), scalar(pt["y"]))
-            np.testing.assert_allclose(got.to_numpy(), num(pt["probs"]), rtol=1e-10)
+            np.testing.assert_array_equal(got.to_numpy(), num(pt["probs"]))
 
 
+@pytest.mark.filterwarnings("ignore:one-dimensional optimization by Nelder-Mead")
 def test_legacy_nelder_mead_matches_r_tight(cases):
     for c in cases:
         f = gpdbiv(B, S, legacy=True, method="Nelder-Mead",
                    control={"reltol": 1e-14, "maxit": 100000}, **_kw(c))
-        _check(f, c["tight"], rel_par=1e-9, rel_se=1e-6)
+        _check(f, c["tight"])
 
 
 def test_legacy_likelihood_at_start(cases):
@@ -125,8 +125,9 @@ def test_default_margin_only_is_minimum(cases):
         if c["global"]:
             continue
         f = gpdbiv(B, S, **_kw(c))
-        g = gpdbiv(B, S, method="Nelder-Mead", control={"reltol": 1e-15, "maxit": 10**5},
-                   **_kw(c))
+        with pytest.warns(RuntimeWarning, match="one-dimensional"):  # R's optim warns too
+            g = gpdbiv(B, S, method="Nelder-Mead", control={"reltol": 1e-15, "maxit": 10**5},
+                       **_kw(c))
         assert f.alpha == pytest.approx(g.alpha, rel=1e-7)
         assert f.nllh_final <= g.nllh_final + 1e-10
         # the margins are the default (fully converged) GPD fits
@@ -143,7 +144,7 @@ def test_default_ses_use_relative_step(cases):
     h = optimhess(lambda th: _bv_nll(th[0], th[1:], d), par, ndeps=3e-5 * np.abs(par))
     ses = np.sqrt(np.diag(np.linalg.inv(h)))
     got = np.r_[f.alpha_se, f.par_ses1.to_numpy(), f.par_ses2.to_numpy()]
-    np.testing.assert_allclose(got, ses, rtol=1e-3)
+    np.testing.assert_allclose(got, ses, rtol=1e-5)
 
 
 def test_interpret_default_vs_legacy_formulas():
@@ -151,7 +152,7 @@ def test_interpret_default_vs_legacy_formulas():
     for x, y in [(0.05, 0.05), (0.04, 0.06), (0.1, 0.1)]:
         a = interpret_gpdbiv(f, x, y)
         b = interpret_gpdbiv(f, x, y, legacy=True)
-        np.testing.assert_allclose(a.to_numpy(), b.to_numpy(), rtol=1e-8)
+        np.testing.assert_allclose(a.to_numpy(), b.to_numpy(), rtol=1e-11)
         assert a["p12"] <= min(a["p1"], a["p2"]) and a["p12"] >= a["p1p2"]
     with pytest.raises(ValueError, match="below x threshold"):
         interpret_gpdbiv(f, 0.0, 0.05)
@@ -171,7 +172,7 @@ def test_interpret_strong_dependence_b21():
                                     "0x1.95167d2875p-10", "0x1.2fcffac6aac93p-21",
                                     "0x1.a0e019ce1103ep+0", "0x1.4baf830866888p+1")]
     f = dataclasses.replace(gpdbiv(B, S, ne1=100, ne2=100, legacy=True), alpha=0.005)
-    np.testing.assert_allclose(interpret_gpdbiv(f, 0.08, 0.08).to_numpy(), r, rtol=1e-15)
+    np.testing.assert_array_equal(interpret_gpdbiv(f, 0.08, 0.08).to_numpy(), r)
     p = interpret_gpdbiv(f, 0.08, 0.08, legacy=False)  # nearly complete dependence
     assert p["p12"] <= p["p2"] and p["p12"] == pytest.approx(p["p2"], rel=1e-14)
     assert p["p1_given_2"] <= 1 and p["p2_given_1"] == pytest.approx(p["p2"] / p["p1"], rel=1e-14)

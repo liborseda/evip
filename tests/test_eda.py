@@ -48,7 +48,7 @@ def test_meplot_definition():
     x = np.array([1.0, 2, 2, 4, 7])
     out = meplot(x, omit=0)
     np.testing.assert_array_equal(out["threshold"], [1, 2, 4])
-    np.testing.assert_allclose(out["mean_excess"], [(1 + 1 + 3 + 6) / 4, (2 + 5) / 2, 3])
+    np.testing.assert_array_equal(out["mean_excess"], [(1 + 1 + 3 + 6) / 4, (2 + 5) / 2, 3])
 
 
 def test_qplot(fixture):
@@ -108,9 +108,7 @@ def test_hill_quantile_consistent_with_gpd_tail():
 def test_records(fixture):
     for c in fixture("eda")["records"]:
         out = records(_data(c["data"]))
-        for col in ("number", "record", "trial"):
-            np.testing.assert_array_equal(out[col], num(c[col]))
-        for col in ("expected", "se"):
+        for col in ("number", "record", "trial", "expected", "se"):
             np.testing.assert_array_equal(out[col], num(c[col]))
 
 
@@ -121,10 +119,8 @@ def test_exindex(fixture):
                   end=None if _opt(c["end"]) is None else int(_opt(c["end"])))
         x = _data(c["data"])
         out = exindex(x, b, legacy=True, **kw)
-        for col in ("N", "K", "un"):
+        for col in ("N", "K", "un", "theta2", "theta"):
             np.testing.assert_array_equal(out[col], num(c[col]), err_msg=f"{c['data']} {b} {col}")
-        for col in ("theta2", "theta"):
-            np.testing.assert_array_equal(out[col], num(c[col]))
 
 
 def test_records_ignore_nan():
@@ -138,14 +134,17 @@ def test_exindex_two_calendar_blocks_round_their_mean_length():
     assert exindex(x, "year").attrs["r"] == 366  # R: round(365.5)
 
 
-def test_exindex_block_length_chronological():
-    x = -load_dataset("bmw")
-    legacy = exindex(x, "month", legacy=True)
-    fixed = exindex(x, "month")
-    months = x.groupby(x.index.to_period("M")).size().to_numpy()
-    assert fixed.attrs["r"] == round(months[1:-1].mean())
-    # evir's string order picks other "first/last" months
-    assert legacy.attrs["r"] in (20, 21, 22) and fixed.attrs["r"] in (20, 21, 22)
+def test_b4_exindex_leaves_out_the_chronological_first_and_last_block():
+    # Oct 1990 has 7 days here. evir sorts the month keys as strings and leaves out
+    # Nov 1990 and Oct 1991 instead: r = round(372 / 13) = 29, not round(395 / 13) = 30.
+    # R (TZ=UTC): x <- sin(1:433) + (1:433) / 1000, daily times from 1990-10-25;
+    # sprintf("%a", exindex(x, "month", start = 2)[1, "theta"])
+    days = pd.date_range("1990-10-25", "1991-12-31", freq="D")
+    t = np.arange(1, days.size + 1)
+    x = pd.Series(np.sin(t) + t / 1000, index=days)
+    legacy = exindex(x, "month", start=2, legacy=True)
+    assert (legacy.attrs["r"], exindex(x, "month").attrs["r"]) == (29, 30)
+    assert legacy["theta"].iloc[0] == float.fromhex("0x1.b30da21d673b6p-2")
 
 
 def test_exindex_iid_near_one():

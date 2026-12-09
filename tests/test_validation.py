@@ -83,6 +83,7 @@ def _with_inf(a):
     (lambda: evip.gpd(_with_inf(EXP), threshold=1.0), "infinite"),
     (lambda: evip.pot(pd.Series(_with_inf(EXP[:99]))), "infinite"),
 ])
+@pytest.mark.filterwarnings("ignore:final group contains only")
 def test_unusable_data_gives_a_clear_error(call, match):
     with pytest.raises(ValueError, match=match):
         call()
@@ -99,7 +100,8 @@ def test_pot_counts_exceedances_after_declustering():
 
 def test_legacy_only_rejects_what_makes_evir_fail():
     # 3 maxima / 2 exceedances: evir returns (degenerate) numbers, so legacy=True does too
-    evip.gev(X30, block=10, legacy=True)
+    with pytest.warns(RuntimeWarning, match="may not have succeeded"):
+        evip.gev(X30, block=10, legacy=True)
     evip.gpd(EXP, nextremes=2, legacy=True)
     with pytest.raises(ValueError, match="at least 2 needed, got 1"):
         evip.gev(X20, block=20, legacy=True)
@@ -191,7 +193,7 @@ def test_small_samples_warn():
     with pytest.warns(evip.SmallSampleWarning, match="only 8 block maxima"):
         evip.gev(rng.gumbel(size=8))
     with pytest.warns(evip.SmallSampleWarning, match="only 10 exceedances"):
-        evip.gpd(EXP, nextremes=10)
+        evip.gpd(evip.load_dataset("danish"), nextremes=10)
     with pytest.warns(evip.SmallSampleWarning, match="exceedances"):
         evip.pot(SERIES, nextremes=10)
 
@@ -199,6 +201,7 @@ def test_small_samples_warn():
 def test_enough_data_does_not_warn_and_sweeps_do_not_either():
     rng = np.random.default_rng(2)
     with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # degenerate small fits warn otherwise
         warnings.simplefilter("error", evip.SmallSampleWarning)
         evip.gev(rng.gumbel(size=20))
         evip.gpd(EXP, nextremes=15)
