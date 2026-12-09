@@ -243,6 +243,15 @@ def test_profile_ci_brackets_with_the_fallback_step_when_the_se_is_unusable(se):
     assert (res.lower, res.upper) == pytest.approx((est - half, est + half), rel=1e-11)
 
 
+def test_profile_ci_warns_about_profile_points_that_did_not_converge(monkeypatch):
+    from evip import _profile
+    real = _profile.nmmin_restarted
+    monkeypatch.setattr(_profile, "nmmin_restarted",
+                        lambda *a, **k: dataclasses.replace(real(*a, **k), convergence=1))
+    with pytest.warns(RuntimeWarning, match="did not converge at"):
+        profile_ci(_quadratic_profile(3.0, 0.7), 3.0, 0.0, 0.95, 0.7, fallback_step=0.05)
+
+
 @pytest.mark.parametrize("unit", [1e-9, 1e6])
 def test_b20_intervals_do_not_depend_on_units(unit):
     x = load_dataset("danish")

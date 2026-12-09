@@ -43,8 +43,8 @@ hand-written, so re-check them after changes that move results).
 - evir's legacy profile likelihoods substitute the profiled quantity and call
   the legacy likelihood (`_gpd_nll_legacy`, `_gev_nll_legacy`); keep it so.
 - `_validate.py`: argument checks used at every public entry point
-  (`check_prob`, `check_conf`, `check_count`, `finite_values`, the `MIN_*` sizes,
-  `SmallSampleWarning`). With `legacy=True` only inputs that make evir fail are
+  (`check_prob`, `check_conf`, `check_choice`, `check_count`, `finite_values`,
+  the `MIN_*` sizes, `SmallSampleWarning`). With `legacy=True` only inputs that make evir fail are
   rejected; the rules and their evidence are in `docs/differences.md`
   ("Input checks"). New public functions should use it. Its `warn()` is the
   only way evip warns: it attributes the warning to the caller's line outside

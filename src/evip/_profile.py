@@ -14,6 +14,7 @@ from scipy import optimize, stats
 
 from ._optim import nmmin_restarted
 from ._rcompat import spline
+from ._validate import warn
 
 
 @dataclass
@@ -76,6 +77,7 @@ class Profile:
         self.fallback = [np.atleast_1d(np.asarray(s, float)) for s in fallback_starts]
         self.scale = scale
         self.points: dict[float, tuple[float, np.ndarray]] = {}
+        self.unconverged = 0  # evaluations where the optimiser hit its limit
 
     @np.errstate(all="ignore")
     def __call__(self, z: float) -> float:
@@ -93,6 +95,7 @@ class Profile:
             self.points[z] = (-math.inf, starts[0])
             return -math.inf
         res = nmmin_restarted(fn, start, 3, self.scale, reltol=1e-12, maxit=5000, big=math.inf)
+        self.unconverged += res.convergence != 0
         self.points[z] = (-res.value, res.par)
         return -res.value
 
@@ -141,6 +144,9 @@ def profile_ci(prof: Profile, est: float, lmax: float, conf: float, se: float, *
         return direction * math.inf
 
     lower, upper = endpoint(-1, lower_limit), endpoint(1, math.inf)
+    if prof.unconverged:
+        warn(f"the optimiser did not converge at {prof.unconverged} profile point(s); "
+             "the interval may be inaccurate", RuntimeWarning)
     for z in display_points:
         prof(float(z))
     return CIResult(est, lower, upper, conf, "likelihood", max_loglik=lmax, profile=prof.frame())

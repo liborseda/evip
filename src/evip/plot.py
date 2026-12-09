@@ -56,13 +56,14 @@ def _log_label(label, on):
 
 
 def _top_threshold_axis(ax, index, thresholds):
-    """evir's top axis: the threshold belonging to each plotted index."""
-    from matplotlib.ticker import FixedLocator, FuncFormatter
+    """evir's top axis: the threshold belonging to each plotted index. Its ticks
+    follow zooms and, with their wider labels, are fewer than the bottom's."""
+    from matplotlib.ticker import FuncFormatter, MaxNLocator
 
     order = np.argsort(index)
     xi, th = np.asarray(index, float)[order], np.asarray(thresholds, float)[order]
     top = ax.secondary_xaxis("top")
-    top.xaxis.set_major_locator(FixedLocator(ax.get_xticks()))
+    top.xaxis.set_major_locator(MaxNLocator(nbins=6, steps=[1, 2, 2.5, 5, 10]))
     top.xaxis.set_major_formatter(FuncFormatter(
         lambda v, _: f"{np.interp(v, xi, th):.3g}" if xi[0] <= v <= xi[-1] else ""))
     top.set_xlabel("Threshold")
