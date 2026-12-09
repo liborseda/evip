@@ -156,7 +156,11 @@ everything as data, and `evip.plot` draws it:
 * `hill` → DataFrame `k, threshold, estimate, se, lower, upper` (evir: only
   `x, y`).
 * `records` → DataFrame as evir, plus the `lower`/`upper` band evir plots.
+  NaN observations are dropped (in evir a NaN ends the records).
 * `exindex` → DataFrame `N, K, un, theta2, theta`, with `r`, `k` in `.attrs`.
+
+Where evir prints "Graph may look strange !!" (`quant`, `hill(option =
+"quantile")` with `p < 1 - start/n`), evip issues a `RuntimeWarning`.
 
 The Hill estimator itself is evir's (Embrechts, Klüppelberg & Mikosch 1997,
 §6.4): `mean(log X_(1..k)) - log X_(k)`. Some texts use `X_(k+1)` instead;
@@ -309,6 +313,7 @@ joint distribution `F ≈ 1 − V(z1, z2)`, censoring at the thresholds.
   counterpart in `evip.plot` that takes the same arguments plus `ax`.
 * The interactive menus of `plot.gpd`, `plot.gev`, `plot.potd` and
   `plot.gpdbiv` become a `which` argument (also on the fits' `.plot()`).
+  The residuals these plots show are the fits' `residuals()` methods.
 * `gpd.q` / `gpd.sfall` draw onto the last tail plot in evir; in evip
   `plot_gpd_q` / `plot_gpd_sfall` draw the tail plot and the overlay
   together and return `(ax, CIResult)`. The tail plot's evir `lastcurve`

@@ -71,6 +71,9 @@ def test_sums_are_r_long_double_sums():
     assert [float(v).hex() for v in got] == [
         "0x1.a3be76c8b4396p-1", "0x1.3b8b5b5056e17p+105", "0x1.0666666666666p+2",
         "0x1.ec00000000000p-58", "0x1.7000000000000p-55", "0x1.999999999999ap-2"]
+    # R: sprintf("%a", cumsum(c(1e16, 1, 1))); a double running sum stays at 1e16
+    assert [float(v).hex() for v in rc.r_cumsum([1e16, 1, 1])] == [
+        "0x1.1c37937e08000p+53", "0x1.1c37937e08000p+53", "0x1.1c37937e08001p+53"]
 
 
 def test_r_pow_follows_r():

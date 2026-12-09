@@ -18,8 +18,8 @@ hand-written, so re-check them after changes that move results).
 
 ## How the code is organised
 - `_rcompat.py`: R helpers, bit-exact down to R's order of rounding (`seq_sum`
-  adds in sequence; `r_sum`/`r_mean`/`r_var` in `LDOUBLE` = `np.longdouble`,
-  R's long double; `r_pow` = R's `^`: `x * x` for 2, libm `pow` otherwise, with
+  adds in sequence; `r_sum`/`r_mean`/`r_var`/`r_cumsum` in `LDOUBLE` =
+  `np.longdouble`, R's long double; `r_pow` = R's `^`: `x * x` for 2, libm `pow` otherwise, with
   R's Inf/NaN where Python raises or C differs; `r_exp`, `r_log` likewise),
   `ppoints`, `seq_length`, `fmingr`, `optimhess`, fmm `spline`, `lowess`, `acf`.
   Tested for exact equality with R.

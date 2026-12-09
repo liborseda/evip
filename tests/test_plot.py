@@ -15,6 +15,7 @@ from evip import (  # noqa: E402
     gpd,
     gpd_q,
     gpdbiv,
+    gumbel,
     hill,
     interpret_gpdbiv,
     load_dataset,
@@ -25,7 +26,7 @@ from evip import (  # noqa: E402
     shape,
 )
 from evip import plot as P  # noqa: E402
-from evip._rcompat import lowess, ppoints  # noqa: E402
+from evip._rcompat import lowess, ppoints, spline  # noqa: E402
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 
@@ -60,6 +61,7 @@ def test_all_plots_draw(fits):
         lambda: P.plot_quant(DANISH, models=8, end=300),
         lambda: P.plot_decluster(BMW[BMW > 0.03], 5),
         lambda: P.plot_rlevel_gev(f["nidd"], 100, which="data")[0],
+        lambda: P.plot_gpd_sfall(f["gpd"], 0.99)[0],
     ]
     calls += [lambda w=w: f["gpd"].plot(w) for w in ("excess", "tail", "residuals", "qq")]
     calls += [lambda w=w: f["gev"].plot(w) for w in ("residuals", "qq")]
@@ -108,12 +110,25 @@ def test_gpd_q_overlay(fits):
     assert (res.lower, res.estimate, res.upper) == (ref.lower, ref.estimate, ref.upper)
     vx = sorted(l.get_xdata()[0] for l in ax.get_lines()[2:5])
     np.testing.assert_allclose(vx, [res.lower, res.estimate, res.upper])
-    # the drawn profile crosses the cut-off at the interval ends
-    prof = res.profile[np.isfinite(res.profile["loglik"])].sort_values("x")
-    cut = res.max_loglik - 3.841458820694124 / 2
-    inside = prof[prof["loglik"] >= cut]["x"]
+    prof, lmax = res.profile, res.max_loglik
+    inside = prof[prof["loglik"] >= lmax - 3.841458820694124 / 2]["x"]
     assert inside.min() >= res.lower - 1e-6 and inside.max() <= res.upper + 1e-6
     assert len(prof) > 40  # evir's display grid is included
+    # evir's right-hand axis spans chi2_1(0.999)/2 below the maximum and shows
+    # the spline through the profile points within it
+    ax2 = ax.figure.axes[1]
+    crit = lmax - 10.827566170662733 / 2
+    assert ax2.get_ylim() == pytest.approx((crit, lmax), rel=1e-12)
+    kept = prof[prof["loglik"] > crit]
+    np.testing.assert_array_equal(_line(ax2), np.column_stack(spline(kept["x"], kept["loglik"],
+                                                                     200)))
+
+
+def test_rlevel_profile_plot_shows_evirs_points(fits):
+    ax, res = P.plot_rlevel_gev(fits["nidd"], 100, legacy=True)
+    kept = res.profile[res.profile["loglik"] > res.max_loglik - 15.136705226623606 / 2]
+    assert 3 <= len(kept) < len(res.profile)
+    np.testing.assert_array_equal(_line(ax, 0), kept.to_numpy())
 
 
 def test_profile_grid_does_not_change_interval(fits):
@@ -130,12 +145,22 @@ def test_sweeps_draw_their_numbers():
     np.testing.assert_array_equal(_line(ax, 0)[:, 0], h["k"])
     np.testing.assert_array_equal(_line(ax, 0)[:, 1], h["estimate"])
     np.testing.assert_array_equal(_line(ax, 1)[:, 1], h["lower"])
+
+    def r_range(*cols):  # R's default axis range: the data range plus 4% each side
+        v = np.concatenate(cols)
+        return v.min() - 0.04 * np.ptp(v), v.max() + 0.04 * np.ptp(v)
+
+    assert ax.get_ylim() == pytest.approx(r_range(h["lower"], h["upper"]), rel=1e-12)
+    ax = P.plot_hill(DANISH, option="xi", end=300, auto_scale=False)
+    assert ax.get_ylim() == pytest.approx(r_range(h["estimate"]), rel=1e-12)
     s = shape(DANISH, models=6, end=300)
     ax = P.plot_shape(DANISH, models=6, end=300)  # reverse=True by default, as evir
     np.testing.assert_array_equal(_line(ax, 0)[:, 0], -s["exceedances"])
     np.testing.assert_array_equal(_line(ax, 0)[:, 1], s["shape"])
     r = records(DANISH)
-    np.testing.assert_array_equal(_line(P.plot_records(DANISH), 0)[:, 1], r["number"])
+    ax = P.plot_records(DANISH)
+    for i, col in enumerate(("number", "expected", "upper", "lower")):
+        np.testing.assert_array_equal(_line(ax, i), r[["trial", col]].to_numpy(float))
 
 
 def test_residual_plots(fits):
@@ -143,10 +168,19 @@ def test_residual_plots(fits):
     ax = fit.plot("gaps")
     np.testing.assert_allclose(_line(ax, 0)[:, 1], fit.gaps())
     np.testing.assert_allclose(_line(ax, 1)[:, 1], lowess(fit.gaps())[1])
-    ax = fits["gpd"].plot("residuals")
     xi, beta = fits["gpd"].par_ests
-    res = np.log1p(xi * (fits["gpd"].data - 10) / beta) / xi
-    np.testing.assert_allclose(_line(ax, 0)[:, 1], res, rtol=1e-12)
+    res = fits["gpd"].residuals()
+    np.testing.assert_allclose(res, np.log1p(xi * (DANISH[DANISH > 10] - 10) / beta) / xi,
+                               rtol=1e-15)
+    np.testing.assert_array_equal(_line(fits["gpd"].plot("residuals"), 0)[:, 1], res)
+    g = fits["gev"]
+    xi, sigma, mu = g.par_ests
+    np.testing.assert_allclose(g.residuals(), (1 + xi * (g.data - mu) / sigma) ** (-1 / xi),
+                               rtol=1e-13)
+    np.testing.assert_array_equal(_line(g.plot("residuals"), 0)[:, 1], g.residuals())
+    g = gumbel(BMW, "semester")
+    sigma, mu = g.par_ests
+    np.testing.assert_allclose(g.residuals(), np.exp(-(g.data - mu) / sigma), rtol=1e-15)
 
 
 def test_bivariate_grid_matches_interpret(fits):

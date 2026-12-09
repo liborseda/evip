@@ -12,8 +12,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ._rcompat import ppoints
-from ._validate import check_conf, check_prob
+from ._rcompat import ppoints, r_cumsum, r_log, r_mean, r_pow
+from ._validate import check_conf, check_prob, warn
 from .distributions import qgpd
 from .utils import as_series, block_maxima, findthresh
 
@@ -23,6 +23,12 @@ __all__ = ["emplot", "meplot", "qplot", "QPlot", "hill", "records", "exindex"]
 def _clean(data) -> np.ndarray:
     x = np.asarray(data, dtype=float).ravel()
     return x[~np.isnan(x)]
+
+
+def _libm(f, x) -> np.ndarray:
+    """``f`` elementwise in R's (libm's) arithmetic, which numpy's vectorised
+    ufuncs do not always match in the last bit."""
+    return np.array([f(v) for v in np.asarray(x, dtype=float)], dtype=float)
 
 
 # ---------------------------------------------------------------- emplot
@@ -54,7 +60,7 @@ def meplot(data, omit: int = 3, *, legacy: bool = False) -> pd.DataFrame:
     # number of observations strictly above each distinct value
     n_excess = n - np.searchsorted(x, points, side="right")
     points, n_excess = points[:-1], n_excess[:-1]  # drop the maximum (0 excesses)
-    csum = np.cumsum(x[::-1])  # sum of the j largest = csum[j - 1]
+    csum = r_cumsum(x[::-1])  # sum of the j largest = csum[j - 1]
     excess = csum[n_excess - 1] - n_excess * points
     y = excess / n_excess
     if legacy:
@@ -101,7 +107,7 @@ def qplot(data, xi: float = 0.0, trim: float | None = None,
         x = x[x < trim]
     x = np.sort(x)
     pp = ppoints(x.size)
-    y = -np.log1p(-pp) if xi == 0 else np.asarray(qgpd(pp, xi, legacy=legacy))
+    y = -_libm(math.log1p, -pp) if xi == 0 else np.asarray(qgpd(pp, xi, legacy=legacy))
     slope, intercept = np.polyfit(x, y, 1) if x.size > 1 else (math.nan, math.nan)
     return QPlot(x=x, y=y, xi=xi, intercept=float(intercept), slope=float(slope))
 
@@ -133,23 +139,28 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
     ordered = ordered[ordered > 0]
     n = ordered.size
     n_q = n if legacy else x_all.size
+    if option == "quantile" and p < 1 - start / n_q:
+        warn(f"p is below 1 - start/n = {1 - start / n_q:.5g}; estimates extrapolate "
+             "below the threshold", RuntimeWarning)
     k = np.arange(1, n + 1)
-    loggs = np.log(ordered)
-    avesumlog = np.cumsum(loggs) / k
+    loggs = _libm(math.log, ordered)
+    avesumlog = r_cumsum(loggs) / k
     xihat = np.concatenate([[np.nan], (avesumlog - loggs)[1:]])
-    alphahat = 1 / xihat
     with np.errstate(divide="ignore", invalid="ignore"):
+        alphahat = 1 / xihat
         if option == "alpha":
             y = alphahat
         elif option == "xi":
             y = xihat
         else:
-            y = ordered * ((n_q * (1 - p)) / k) ** (-1 / alphahat)
+            y = ordered * np.array([r_pow(b, e) for b, e in zip((n_q * (1 - p)) / k,
+                                                                 -1 / alphahat)])
     ses = y / np.sqrt(k)
     if end is None:
         end = n
     top, start = int(min(end, x_all.size if legacy else n)), int(start)
-    ks = np.arange(top, start - 1, -1) if top >= start else np.arange(top, start + 1)  # R: top:start
+    step = 1 if top < start else -1  # R's top:start runs either way
+    ks = np.arange(top, start + step, step)
     sel = np.minimum(ks, n + 1) - 1  # R: an index beyond n gives NA
     est, se = np.append(y, np.nan)[sel], np.append(ses, np.nan)[sel]
     if ci and option != "quantile":
@@ -169,14 +180,13 @@ def records(data, conf_level: float = 0.95) -> pd.DataFrame:
     (1-based index where it occurred), ``expected`` (expected number of records
     by that trial for iid data, the harmonic number), ``se``, and the normal
     band ``lower``/``upper`` at ``conf_level`` that evir plots (lower bounded
-    by 1).
+    by 1). NaN observations are dropped first.
     """
-    x = np.asarray(data, dtype=float).ravel()
-    n = x.size
-    i = np.arange(1, n + 1)
+    x = _clean(data)
+    i = np.arange(1, x.size + 1)
     record = np.maximum.accumulate(x)
-    expected = np.cumsum(1 / i)
-    se = np.sqrt(expected - np.cumsum(1 / i ** 2))
+    expected = r_cumsum(1 / i)
+    se = np.sqrt(expected - r_cumsum(1 / (i * i)))
     new = np.concatenate([[True], record[1:] != record[:-1]])
     trial = i[new]
     expected, se = expected[new], se[new]
@@ -209,18 +219,15 @@ def exindex(data, block: int | str, start: int = 5, end: int | None = None, *,
     wrong ones for ``r`` (B4); ``legacy=True`` reproduces that.
     """
     s = as_series(data)
-    x = s.to_numpy()
-    x = x[~np.isnan(x)]
-    sorted_desc = np.sort(x)[::-1]
+    sorted_desc = np.sort(_clean(s))[::-1]
     n = sorted_desc.size
     bmax, lengths = block_maxima(s, block, legacy=legacy)
-    if isinstance(block, str):
-        inner = lengths[1:-1]
-        r = int(round(float(np.mean(inner)))) if inner.size else int(lengths.mean())
+    if isinstance(block, str):  # R: lengths[2:(nb - 1)], which is all of them for nb = 2
+        r = int(round(r_mean(lengths[1:-1] if lengths.size > 2 else lengths)))
     else:
         r = int(block)
     k = int(round(n / r))
-    bsorted = np.sort(bmax)[::-1]
+    bsorted = np.sort(bmax[~np.isnan(bmax)])[::-1]  # R drops the NA maxima
     un = np.unique(bsorted)[::-1][1:]
     K = np.array([np.count_nonzero(bsorted > u) for u in un])
     N = np.array([np.count_nonzero(sorted_desc > u) for u in un])
@@ -230,7 +237,7 @@ def exindex(data, block: int | str, start: int = 5, end: int | None = None, *,
     un, K, N = un[cond], K[cond], N[cond]
     with np.errstate(divide="ignore", invalid="ignore"):
         theta2 = K / N
-        theta = np.log(1 - K / k) / (r * np.log(1 - N / n))
+        theta = _libm(r_log, 1 - K / k) / (r * _libm(r_log, 1 - N / n))
     out = pd.DataFrame({"N": N, "K": K, "un": un, "theta2": theta2, "theta": theta})
     out.attrs.update(r=r, k=k, block=block)
     return out

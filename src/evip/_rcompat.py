@@ -72,6 +72,12 @@ def r_sum(v) -> float:
     return float(seq_sum(v, LDOUBLE))
 
 
+def r_cumsum(x) -> np.ndarray:
+    """R's ``cumsum`` of doubles (cum.c): running sums in ``long double``, each
+    rounded to double."""
+    return np.cumsum(np.asarray(x, dtype=float), dtype=LDOUBLE).astype(float)
+
+
 def r_mean(x) -> float:
     """R's ``mean`` (summary.c): a ``long double`` sum over n, then a
     correction pass."""
