@@ -19,6 +19,11 @@ def scalar(v):
     return float(num(v)[0])
 
 
+def corr(v):
+    """The correlation matrix of a covariance matrix."""
+    return v / np.sqrt(np.outer(np.diag(v), np.diag(v)))
+
+
 @pytest.fixture(scope="session")
 def fixture():
     """``fixture(name)``: the parsed ``fixtures/<name>.json``. The fixtures are

@@ -38,7 +38,7 @@ to_json <- function(x, indent = "") {
     if (length(x) == 1) return(json_str(x))
     return(paste0("[", paste(json_str(x), collapse = ", "), "]"))
   }
-  if (is.logical(x) && all(is.na(x) == FALSE) && length(x) == 1)
+  if (is.logical(x) && length(x) == 1 && !is.na(x))
     return(if (x) "true" else "false")
   x <- as.numeric(x)
   s <- ifelse(is.na(x) & !is.nan(x), "null", json_str(sprintf("%a", x)))

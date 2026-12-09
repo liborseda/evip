@@ -22,6 +22,7 @@ from scipy import stats
 from ._profile import chi2_cut
 from ._rcompat import acf as _acf
 from ._rcompat import lowess, ppoints, spline
+from ._validate import check_choice
 from .bvpot import _joint, _tail_prob
 from .distributions import pgpd, qgpd
 
@@ -33,6 +34,7 @@ __all__ = [
 
 _PTS = dict(marker="o", mfc="none", mec="k", ms=4, ls="none")
 _CI = dict(ls="--", color="tab:red", lw=1)
+_LOG_AXES = ("", "x", "y", "xy", "yx")  # R's log= argument
 
 
 def _plt():
@@ -102,6 +104,7 @@ def plot_emplot(data, alog: str = "x", labels: bool = True, ax=None):
     """Empirical survival function ``1 − F(x)`` (evir ``emplot``); ``alog``
     is ``"x"``, ``"y"``, ``"xy"`` or ``""``."""
     from .eda import emplot
+    check_choice(alog, _LOG_AXES, "alog")
     d = emplot(data)
     if "x" in alog:
         d = d[d["x"] > 0]
@@ -282,6 +285,7 @@ def _gpd_curve(fit, kind, optlog, extend, labels, ax):
     or a GPDBivFit margin from :func:`_biv_margin`), as evir's ``plot.gpd``."""
     if extend <= 1:
         raise ValueError("extend must be > 1")
+    check_choice(optlog, (None, *_LOG_AXES), "optlog")
     data, u, p_less = np.asarray(fit.data, dtype=float), fit.threshold, fit.p_less_thresh
     xi, beta = float(fit.par_ests["xi"]), float(fit.par_ests["beta"])
     ax = _get_ax(ax)
@@ -338,13 +342,12 @@ def plot_gpd(fit, which: str = "tail", optlog: str | None = None, extend: float 
     """evir ``plot.gpd``. ``which``: ``"excess"`` (excess distribution
     ``Fu(x − u)``), ``"tail"`` (see :func:`tailplot`), ``"residuals"``
     (scatter with lowess) or ``"qq"`` (exponential QQ-plot of residuals)."""
+    check_choice(which, ("excess", "tail", "residuals", "qq"), "which")
     if which in ("excess", "tail"):
         return _gpd_curve(fit, which, optlog, extend, labels, ax)
     if which == "residuals":
         return _scatter_lowess(ax, fit.residuals(), "Residuals")
-    if which == "qq":
-        return _qq_exp(ax, fit.residuals())
-    raise ValueError("which must be 'excess', 'tail', 'residuals' or 'qq'")
+    return _qq_exp(ax, fit.residuals())
 
 
 def _profile_curve(ax, res, keep_conf, points=False, **line):
@@ -414,11 +417,10 @@ def plot_gev(fit, which: str = "residuals", ax=None):
     """evir ``plot.gev``: the residuals (:meth:`GEVFit.residuals`, Exp(1) if
     the model fits) as a scatter with lowess (``"residuals"``) or an
     exponential QQ-plot (``"qq"``)."""
+    check_choice(which, ("residuals", "qq"), "which")
     if which == "residuals":
         return _scatter_lowess(ax, fit.residuals(), "Residuals")
-    if which == "qq":
-        return _qq_exp(ax, fit.residuals())
-    raise ValueError("which must be 'residuals' or 'qq'")
+    return _qq_exp(ax, fit.residuals())
 
 
 def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "profile", *,
@@ -429,6 +431,7 @@ def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "p
     block maxima with the return level and the interval as horizontal lines
     (evir's ``add = TRUE``). Returns ``(ax, CIResult)``."""
     from .bmax import RL_KEEP_CONF, rlevel_gev
+    check_choice(which, ("profile", "data"), "which")
     res = rlevel_gev(fit, k_blocks=k_blocks, conf=conf, legacy=legacy)
     ax = _get_ax(ax)
     if which == "profile":
@@ -440,15 +443,13 @@ def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "p
                 ax.axvline(b, **_CI)
         ax.set_xlabel(f"{k_blocks}-block return level")
         ax.set_ylabel("profile log-likelihood")
-    elif which == "data":
+    else:
         ax.plot(np.arange(1, fit.data.size + 1), fit.data, **_PTS)
         ax.axhline(res.estimate, color="k", lw=1)
         for b in (res.lower, res.upper):
             if np.isfinite(b):
                 ax.axhline(b, **_CI)
         ax.set_ylabel("block maximum")
-    else:
-        raise ValueError("which must be 'profile' or 'data'")
     return ax, res
 
 
@@ -465,8 +466,7 @@ def plot_pot(fit, which: str = "points", optlog: str | None = None, extend: floa
     Poisson process), ``"residuals"``, ``"residuals_qq"``,
     ``"residuals_acf"`` (GPD residuals), or ``"excess"``/``"tail"`` (the GPD
     plots of :func:`plot_gpd`)."""
-    if which not in _POT_WHICH:
-        raise ValueError(f"which must be one of {_POT_WHICH}")
+    check_choice(which, _POT_WHICH, "which")
     if which in ("excess", "tail"):
         return plot_gpd(fit, which, optlog=optlog, extend=extend, ax=ax)
     if which == "points":
@@ -521,6 +521,7 @@ def plot_gpdbiv(fit, which: str = "survival", extend: float = 1.1, n_contours: i
     (contours of the bivariate distribution function above the thresholds),
     ``"survival"`` (contours of P(X > x, Y > y)), ``"tail1"``/``"tail2"``
     (tail plot of a margin)."""
+    check_choice(which, ("data", "joint", "survival", "tail1", "tail2"), "which")
     legacy = fit.legacy if legacy is None else legacy
     if which == "data":
         fig, axs = _plt().subplots(2, 1, figsize=(7, 7))
@@ -537,8 +538,6 @@ def plot_gpdbiv(fit, which: str = "survival", extend: float = 1.1, n_contours: i
         ax = tailplot(_biv_margin(fit, int(which[-1])), ax=ax)
         ax.set_title(f"Marginal{which[-1]}")
         return ax
-    if which not in ("joint", "survival"):
-        raise ValueError("which must be 'data', 'joint', 'survival', 'tail1' or 'tail2'")
     xx, yy, joint, surv = _biv_grid(fit, extend, legacy)
     z = joint if which == "joint" else surv
     ax = _get_ax(ax)

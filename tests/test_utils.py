@@ -20,7 +20,7 @@ def test_findthresh_scalar_and_errors():
     assert isinstance(findthresh([3, 1, 2], 1), float)
     assert findthresh([3, 1, 2], 1) == 2.0
     for bad in (0, 4, 1.5):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="ne must be"):
             findthresh([3, 1, 2], bad)
     assert findthresh([3, np.nan, 1, 2], 2) == 1.0  # NaN dropped like R's sort
 

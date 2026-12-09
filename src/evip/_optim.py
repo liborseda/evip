@@ -38,6 +38,13 @@ class ConvergenceMixin:
         return None if self.convergence is None else self.convergence == 0
 
 
+def summary_table(rows) -> list[str]:
+    """The parameter table of the fits' ``summary()``, from ``(name, estimate,
+    std.err)`` rows."""
+    return [f"{'':8s}{'estimate':>14s}{'std.err':>14s}",
+            *(f"{k:8s}{e:14.6g}{s:14.6g}" for k, e, s in rows)]
+
+
 @np.errstate(all="ignore")  # objectives probe infeasible points, where R's arithmetic is silent
 def nmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
           reltol: float = R_RELTOL, alpha: float = 1.0, beta: float = 0.5,

@@ -30,10 +30,11 @@ from ._optim import (
     minimize_nll,
     nmmin,
     ses_from,
+    summary_table,
     vmmin,
 )
 from ._rcompat import r_log, r_pow, r_sum
-from ._validate import warn
+from ._validate import check_choice, warn
 from .tails import GPDFit, gpd
 
 __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
@@ -81,14 +82,13 @@ class GPDBivFit(ConvergenceMixin):
                    for i, u, ne, lam in ((1, self.u1, self.ne1, self.lambda1),
                                          (2, self.u2, self.ne2, self.lambda2))),
                  f"joint exceedances: {int(np.sum(self.delta1))} of {self.n} observations",
-                 f"{'':8s}{'estimate':>14s}{'std.err':>14s}",
-                 f"{'alpha':8s}{self.alpha:14.6g}{self.alpha_se:14.6g}"]
-        for i, (e, s) in enumerate([(self.par_ests1, self.par_ses1),
-                                    (self.par_ests2, self.par_ses2)], 1):
-            for k in e.index:
-                lines.append(f"{k + str(i):8s}{e[k]:14.6g}{s[k]:14.6g}")
-        lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
-                     f"convergence code {self.convergence}")
+                 *summary_table([("alpha", self.alpha, self.alpha_se),
+                                 *((k + i, v, s[k]) for i, e, s in
+                                   (("1", self.par_ests1, self.par_ses1),
+                                    ("2", self.par_ests2, self.par_ses2))
+                                   for k, v in e.items())]),
+                 (f"neg. log-likelihood {self.nllh_final:.6f}; "
+                  f"convergence code {self.convergence}")]
         return "\n".join(lines)
 
     def plot(self, which: str = "survival", **kwargs):
@@ -247,8 +247,7 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     if (ne2 is None) == (u2 is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes "
                          "for margin 2")
-    if method not in (None, "BFGS", "Nelder-Mead"):
-        raise ValueError("method must be None, 'BFGS' or 'Nelder-Mead'")
+    check_choice(method, (None, "BFGS", "Nelder-Mead"), "method")
     if method is None and legacy:
         method = "BFGS"
     if control and method is None and not global_fit:

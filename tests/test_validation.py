@@ -82,6 +82,7 @@ def _with_inf(a):
     (lambda: evip.gev(_with_inf(X30)), "infinite"),
     (lambda: evip.gpd(_with_inf(EXP), threshold=1.0), "infinite"),
     (lambda: evip.pot(pd.Series(_with_inf(EXP[:99]))), "infinite"),
+    (lambda: evip.hill([-1.0, 2.0]), "positive observations: at least 2 needed, got 1"),
 ])
 @pytest.mark.filterwarnings("ignore:final group contains only")
 def test_unusable_data_gives_a_clear_error(call, match):

@@ -50,7 +50,7 @@ from evip import plot as P, pot
 P.plot_meplot(danish)                        # mean excess plot
 P.plot_hill(danish, option="xi")             # Hill plot with thresholds on the top axis
 P.plot_shape(danish)                         # xi against the number of exceedances
-fit.plot("tail")                             # tail plot of a GPD fit (also "excess", "residuals", "qq")
+fit.plot("tail")                             # GPD tail plot (or "excess", "residuals", "qq")
 ax, ci = P.plot_gpd_q(fit, 0.999)            # tail plot + VaR with its profile likelihood
 P.plot_gpd_sfall(fit, 0.999)                 # ... expected shortfall
 pot(-load_dataset("bmw"), 0.025, run=5).plot("gaps_qq")  # point-process diagnostics
@@ -90,7 +90,12 @@ They are generated and executed by `scripts/build_notebooks.py`
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
+.venv/bin/ruff check src tests scripts
 ```
+
+The legacy tests compare with R bit for bit, which needs x86-64 (the platform
+the fixtures were made on). `scripts/make_gallery.py docs/images` redraws the
+plot gallery above.
 
 Reference outputs come from R itself: `tests/reference/generate_reference.R`
 (needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._optim import ConvergenceMixin, minimize_nll, ses_from
+from ._optim import ConvergenceMixin, minimize_nll, ses_from, summary_table
 from ._rcompat import r_mean, r_pow, r_sum, r_var
 from ._validate import (
     MIN_EXCEEDANCES_POT,
@@ -63,12 +63,10 @@ class POTFit(ConvergenceMixin):
         lines = [f"Point-process POT fit: {self.n_exceed} exceedances of {self.threshold:g} "
                  f"over a span of {self.span:g}"
                  + (f" (declustered, run = {self.run})" if self.run is not None else ""),
-                 f"{'':8s}{'estimate':>14s}{'std.err':>14s}"]
-        for k in self.par_ests.index:
-            se = self.par_ses.get(k, math.nan)
-            lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{se:14.6g}")
-        lines.append(f"intensity {self.intensity:.6g}; neg. log-likelihood "
-                     f"{self.nllh_final:.6f}; convergence code {self.convergence}")
+                 *summary_table((k, v, self.par_ses.get(k, math.nan))  # beta has none
+                                for k, v in self.par_ests.items()),
+                 (f"intensity {self.intensity:.6g}; neg. log-likelihood "
+                  f"{self.nllh_final:.6f}; convergence code {self.convergence}")]
         return "\n".join(lines)
 
     def plot(self, which: str = "points", **kwargs):

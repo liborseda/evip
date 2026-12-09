@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import num, scalar
+from conftest import corr, num, scalar
 
 from evip import load_dataset
 from evip.potpp import pot
@@ -38,10 +38,6 @@ def _fit(c, **kw):
                nextremes=_opt(c["nextremes_arg"], int), run=_opt(c["run"]), **kw)
 
 
-def _corr(v):
-    return v / np.sqrt(np.outer(np.diag(v), np.diag(v)))
-
-
 def test_pot_legacy_matches_r(fixture):
     for c in _cases(fixture):
         ref, f = c["default"], _fit(c, legacy=True)
@@ -64,7 +60,7 @@ def test_pot_default_matches_tight_r(fixture):
         if np.all(np.abs(f.par_ests.to_numpy()[:3]) > 0.3):  # else B15: R's step is wrong
             np.testing.assert_allclose(f.par_ses.to_numpy(), num(ref["par_ses"]), rtol=1e-3)
             vc = num(ref["varcov"]).reshape(3, 3, order="F")
-            np.testing.assert_allclose(_corr(f.varcov), _corr(vc), atol=2e-4)
+            np.testing.assert_allclose(corr(f.varcov), corr(vc), atol=2e-4)
         assert f.nllh_final <= scalar(c["default"]["nllh_final"]) + 1e-9
 
 

@@ -12,13 +12,14 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ._optim import ConvergenceMixin, minimize_nll, ses_from, vmmin
+from ._optim import ConvergenceMixin, minimize_nll, ses_from, summary_table, vmmin
 from ._profile import CIResult, Profile, grid_interval, profile_ci
 from ._rcompat import r_log, r_mean, r_pow, r_sum, r_var, seq_length
 from ._validate import (
     MIN_EXCEEDANCES_GPD,
     RELIABLE_EXCEEDANCES,
     SmallSampleWarning,
+    check_choice,
     check_conf,
     check_count,
     check_prob,
@@ -50,12 +51,10 @@ class GPDFit(ConvergenceMixin):
     legacy: bool = False
 
     def summary(self) -> str:
-        lines = [f"GPD fit ({self.method}, {self.information} information): "
-                 f"{self.n_exceed} exceedances of threshold {self.threshold:g} "
-                 f"out of {self.n} observations",
-                 f"{'':8s}{'estimate':>14s}{'std.err':>14s}"]
-        for k in self.par_ests.index:
-            lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{self.par_ses[k]:14.6g}")
+        lines = [(f"GPD fit ({self.method}, {self.information} information): "
+                  f"{self.n_exceed} exceedances of threshold {self.threshold:g} "
+                  f"out of {self.n} observations"),
+                 *summary_table((k, v, self.par_ses[k]) for k, v in self.par_ests.items())]
         if self.method == "ml":
             lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
                          f"convergence code {self.convergence}")
@@ -118,10 +117,8 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
     :class:`~evip.SmallSampleWarning` below 15. ``legacy=True`` reproduces
     evir's optimiser path and likelihood.
     """
-    if method not in ("ml", "pwm"):
-        raise ValueError("method must be 'ml' or 'pwm'")
-    if information not in ("observed", "expected"):
-        raise ValueError("information must be 'observed' or 'expected'")
+    check_choice(method, ("ml", "pwm"), "method")
+    check_choice(information, ("observed", "expected"), "information")
     if (threshold is None) == (nextremes is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes")
     x = finite_values(data, "data")
@@ -435,8 +432,7 @@ def gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
     _check_fit(fit)
     p = _one_prob(p)
     ci_p = check_conf(ci_p, "ci_p")
-    if ci_type not in ("likelihood", "wald"):
-        raise ValueError("ci_type must be 'likelihood' or 'wald'")
+    check_choice(ci_type, ("likelihood", "wald"), "ci_type")
     u, xi, beta = _params(fit)
     a = _tail_a(fit, p, tail)
     if legacy:

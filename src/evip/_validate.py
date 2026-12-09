@@ -72,6 +72,13 @@ def check_conf(conf, name: str = "conf", *, allow_zero: bool = False) -> float:
     return c
 
 
+def check_choice(value, choices: tuple, name: str) -> None:
+    """``ValueError`` unless ``value`` is one of ``choices``."""
+    if value not in choices:
+        *rest, last = map(repr, choices)
+        raise ValueError(f"{name} must be {', '.join(rest)} or {last}, got {value!r}")
+
+
 def check_count(n: int, minimum: int, what: str, detail: str = "") -> None:
     """``ValueError`` unless there are at least ``minimum`` of ``what``."""
     if n < minimum:

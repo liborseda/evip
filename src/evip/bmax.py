@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ._optim import ConvergenceMixin, minimize_nll, nmmin, ses_from
+from ._optim import ConvergenceMixin, minimize_nll, nmmin, ses_from, summary_table
 from ._profile import CIResult, Profile, grid_interval, profile_ci
 from ._rcompat import r_mean, r_pow, r_sum, r_var
 from ._validate import (
@@ -49,15 +49,12 @@ class GEVFit(ConvergenceMixin):
     dist: str = "gev"
 
     def summary(self) -> str:
-        lines = [f"{self.dist.upper()} fit to {self.n} "
-                 + ("block maxima" if self.block is not None else "observations")
-                 + (f" (block = {self.block!r}, {self.n_all} raw observations)"
-                    if self.block is not None else ""),
-                 f"{'':8s}{'estimate':>14s}{'std.err':>14s}"]
-        for k in self.par_ests.index:
-            lines.append(f"{k:8s}{self.par_ests[k]:14.6g}{self.par_ses[k]:14.6g}")
-        lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
-                     f"convergence code {self.convergence}")
+        what = ("observations" if self.block is None else
+                f"block maxima (block = {self.block!r}, {self.n_all} raw observations)")
+        lines = [f"{self.dist.upper()} fit to {self.n} {what}",
+                 *summary_table((k, v, self.par_ses[k]) for k, v in self.par_ests.items()),
+                 (f"neg. log-likelihood {self.nllh_final:.6f}; "
+                  f"convergence code {self.convergence}")]
         return "\n".join(lines)
 
     def residuals(self) -> np.ndarray:
