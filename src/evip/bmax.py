@@ -60,6 +60,14 @@ class GEVFit(ConvergenceMixin):
                      f"convergence code {self.convergence}")
         return "\n".join(lines)
 
+    def residuals(self) -> np.ndarray:
+        """``(1 + xi (x - mu) / sigma)^(-1/xi)`` (``exp(-(x - mu) / sigma)`` for a
+        Gumbel fit): Exp(1) if the model fits."""
+        pe = self.par_ests
+        xi = float(pe["xi"]) if "xi" in pe.index else 0.0
+        z = (self.data - float(pe["mu"])) / float(pe["sigma"])
+        return np.exp(-z) if xi == 0 else np.exp(-np.log1p(xi * z) / xi)
+
     def plot(self, which: str = "residuals", **kwargs):
         """Draw a diagnostic plot ("residuals" or "qq"); needs matplotlib.
         See :func:`evip.plot.plot_gev`."""

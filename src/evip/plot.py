@@ -67,21 +67,25 @@ def _top_threshold_axis(ax, index, thresholds):
     return top
 
 
-def _sweep_plot(ax, k, est, lower, upper, thresholds, *, reverse, auto_scale, labels,
-                xlabel, ylabel):
+def _sweep_plot(ax, k, est, band, thresholds, *, reverse, auto_scale, labels, xlabel,
+                ylabel):
+    """evir's sweep plots: an estimate against k with its confidence band
+    ``(lower, upper)`` where finite, and the threshold on the top axis. The y
+    range is R's (the data range plus 4%), of the band if ``auto_scale``, else
+    of the estimate alone (the band may then be cut off)."""
     ax = _get_ax(ax)
     index = -np.asarray(k) if reverse else np.asarray(k)
     ax.plot(index, est, color="k", lw=1)
-    has_ci = lower is not None and np.any(np.isfinite(lower))
-    if has_ci:
-        ax.plot(index, lower, **_CI)
-        ax.plot(index, upper, **_CI)
-    if auto_scale:
-        vals = np.concatenate([est, lower, upper]) if has_ci else np.asarray(est, float)
-        vals = vals[np.isfinite(vals)]
-        if vals.size:
-            pad = 0.04 * (vals.max() - vals.min() or 1.0)
-            ax.set_ylim(vals.min() - pad, vals.max() + pad)
+    vals = np.asarray(est, dtype=float)
+    if band is not None and np.isfinite(band[0]).any():
+        for b in band:
+            ax.plot(index, b, **_CI)
+        if auto_scale:
+            vals = np.concatenate([vals, *band])
+    vals = vals[np.isfinite(vals)]
+    if vals.size:
+        pad = 0.04 * (np.ptp(vals) or 1.0)
+        ax.set_ylim(vals.min() - pad, vals.max() + pad)
     ax.set_xlim(index.min(), index.max())
     if reverse:
         from matplotlib.ticker import FuncFormatter
@@ -152,10 +156,9 @@ def plot_hill(data, option: str = "alpha", start: int = 15, end: int | None = No
         ylabel = f"Quantile, p = {p:g}"
     else:
         ylabel = option + (f" (CI, p = {ci:g})" if ci else "")
-    lo, hi = (h["lower"], h["upper"]) if ci and option != "quantile" else (None, None)
-    return _sweep_plot(ax, h["k"], h["estimate"], lo, hi, h["threshold"], reverse=reverse,
-                       auto_scale=auto_scale, labels=labels, xlabel="Order Statistics",
-                       ylabel=ylabel)
+    return _sweep_plot(ax, h["k"], h["estimate"], (h["lower"], h["upper"]), h["threshold"],
+                       reverse=reverse, auto_scale=auto_scale, labels=labels,
+                       xlabel="Order Statistics", ylabel=ylabel)
 
 
 def plot_shape(data, models: int = 30, start: int = 15, end: int = 500, reverse: bool = True,
@@ -164,8 +167,7 @@ def plot_shape(data, models: int = 30, start: int = 15, end: int = 500, reverse:
     """GPD shape estimate against the number of exceedances (evir ``shape``)."""
     from .tails import shape
     d = shape(data, models=models, start=start, end=end, ci=ci, legacy=legacy)
-    lo, hi = (d["lower"], d["upper"]) if ci else (None, None)
-    return _sweep_plot(ax, d["exceedances"], d["shape"], lo, hi, d["threshold"],
+    return _sweep_plot(ax, d["exceedances"], d["shape"], (d["lower"], d["upper"]), d["threshold"],
                        reverse=reverse, auto_scale=auto_scale, labels=labels,
                        xlabel="Exceedances",
                        ylabel="Shape (xi)" + (f" (CI, p = {ci:g})" if ci else ""))
@@ -177,8 +179,7 @@ def plot_quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: in
     """GPD tail quantile against the number of exceedances (evir ``quant``)."""
     from .tails import quant
     d = quant(data, p=p, models=models, start=start, end=end, ci=ci, legacy=legacy)
-    lo, hi = (d["lower"], d["upper"]) if ci else (None, None)
-    return _sweep_plot(ax, d["exceedances"], d["qest"], lo, hi, d["threshold"],
+    return _sweep_plot(ax, d["exceedances"], d["qest"], (d["lower"], d["upper"]), d["threshold"],
                        reverse=reverse, auto_scale=auto_scale, labels=labels,
                        xlabel="Exceedances",
                        ylabel=f"{p:g} Quantile" + (f" (CI, p = {ci:g})" if ci else ""))
@@ -191,25 +192,21 @@ def plot_exindex(data, block, start: int = 5, end: int | None = None, reverse: b
     exceedance (evir ``exindex``)."""
     from .eda import exindex
     d = exindex(data, block, start=start, end=end, legacy=legacy)
-    return _sweep_plot(ax, d["K"], d["theta"], None, None, d["un"], reverse=reverse,
+    return _sweep_plot(ax, d["K"], d["theta"], None, d["un"], reverse=reverse,
                        auto_scale=auto_scale, labels=labels, xlabel="K",
                        ylabel=f"theta (block = {block})")
 
 
 def plot_records(data, conf_level: float = 0.95, labels: bool = True, ax=None):
     """Record development against the expected number of records under iid
-    sampling (evir ``records``)."""
+    sampling, with its normal band (evir ``records``)."""
     from .eda import records
     d = records(data, conf_level=conf_level)
     ax = _get_ax(ax)
-    trial = np.arange(1, int(d["trial"].max()) + 1)
-    h = np.cumsum(1.0 / trial)
-    se = np.sqrt(h - np.cumsum(1.0 / trial ** 2))
-    z = stats.norm.ppf(0.5 + conf_level / 2)
     ax.plot(d["trial"], d["number"], **_PTS)
-    ax.plot(trial, h, color="k", lw=1)
-    ax.plot(trial, h + z * se, color="k", lw=1, ls="--")
-    ax.plot(trial, np.maximum(h - z * se, 1), color="k", lw=1, ls="--")
+    ax.plot(d["trial"], d["expected"], color="k", lw=1)
+    for b in ("upper", "lower"):
+        ax.plot(d["trial"], d[b], color="k", lw=1, ls="--")
     ax.set_xscale("log")
     if labels:
         ax.set_xlabel("Trial")
@@ -280,40 +277,34 @@ def plot_decluster(series, run: float):
 
 
 # ------------------------------------------------------------------ GPD fits
-def _gpd_view(fit):
-    """data, threshold, xi, beta, p_less_thresh of a GPD-type fit (GPDFit,
-    POTFit, or one margin of a GPDBivFit given as a SimpleNamespace)."""
-    data = np.asarray(fit.data, dtype=float)
-    return SimpleNamespace(data=data, threshold=float(fit.threshold),
-                           xi=float(fit.par_ests["xi"]), beta=float(fit.par_ests["beta"]),
-                           p_less=float(fit.p_less_thresh))
-
-
-def _gpd_curve(v, kind, optlog, extend, labels, ax):
+def _gpd_curve(fit, kind, optlog, extend, labels, ax):
+    """The excess distribution or the tail of a GPD-type fit (GPDFit, POTFit,
+    or a GPDBivFit margin from :func:`_biv_margin`), as evir's ``plot.gpd``."""
     if extend <= 1:
         raise ValueError("extend must be > 1")
+    data, u, p_less = np.asarray(fit.data, dtype=float), fit.threshold, fit.p_less_thresh
+    xi, beta = float(fit.par_ests["xi"]), float(fit.par_ests["beta"])
     ax = _get_ax(ax)
-    plotmin, plotmax = v.threshold, float(np.max(v.data)) * extend
-    xx = np.linspace(0, 1, 1000)
-    z = np.clip(qgpd(xx, v.xi, v.threshold, v.beta), plotmin, plotmax)
-    sx = np.sort(v.data)
+    plotmin, plotmax = u, float(np.max(data)) * extend
+    z = np.clip(qgpd(np.linspace(0, 1, 1000), xi, u, beta), plotmin, plotmax)
+    sx = np.sort(data)
     ypoints = ppoints(sx.size)
-    y = pgpd(z, v.xi, v.threshold, v.beta)
+    y = pgpd(z, xi, u, beta)
     if kind == "tail":
         alog = "xy" if optlog is None else optlog
-        ypoints = (1 - v.p_less) * (1 - ypoints)
-        y = (1 - v.p_less) * (1 - y)
+        ypoints = (1 - p_less) * (1 - ypoints)
+        y = (1 - p_less) * (1 - y)
         ylab = "1-F(x)"
-        shape = v.xi
-        scale = v.beta * (1 - v.p_less) ** v.xi
-        location = (v.threshold - scale * ((1 - v.p_less) ** (-v.xi) - 1) / v.xi
-                    if v.xi != 0 else v.threshold + scale * math.log(1 - v.p_less))
+        shape = xi
+        scale = beta * (1 - p_less) ** xi
+        location = (u - scale * ((1 - p_less) ** (-xi) - 1) / xi
+                    if xi != 0 else u + scale * math.log(1 - p_less))
     else:
         alog = "x" if optlog is None else optlog
         if alog in ("xy", "yx"):
             raise ValueError("Double log plot of Fu(x-u) does not make much sense")
         ylab = "Fu(x-u)"
-        shape, scale, location = v.xi, v.beta, v.threshold
+        shape, scale, location = xi, beta, u
     ok = y >= 0
     if "y" in alog:
         ok &= y > 0
@@ -339,12 +330,7 @@ def tailplot(fit, optlog: str | None = None, extend: float = 1.5, labels: bool =
     :func:`pot` fits. The x axis runs from the threshold to ``extend`` times
     the largest observation; ``ax.evip_curve`` holds evir's ``lastcurve``
     information (plot range, and the tail's GEV-type location/scale/shape)."""
-    return _gpd_curve(_gpd_view(fit), "tail", optlog, extend, labels, ax)
-
-
-def _residuals_gpd(v):
-    e = (v.data - v.threshold) / v.beta
-    return e if v.xi == 0 else np.log1p(v.xi * e) / v.xi
+    return _gpd_curve(fit, "tail", optlog, extend, labels, ax)
 
 
 def plot_gpd(fit, which: str = "tail", optlog: str | None = None, extend: float = 1.5,
@@ -352,20 +338,31 @@ def plot_gpd(fit, which: str = "tail", optlog: str | None = None, extend: float 
     """evir ``plot.gpd``. ``which``: ``"excess"`` (excess distribution
     ``Fu(x − u)``), ``"tail"`` (see :func:`tailplot`), ``"residuals"``
     (scatter with lowess) or ``"qq"`` (exponential QQ-plot of residuals)."""
-    v = _gpd_view(fit)
     if which in ("excess", "tail"):
-        return _gpd_curve(v, which, optlog, extend, labels, ax)
-    res = _residuals_gpd(v)
+        return _gpd_curve(fit, which, optlog, extend, labels, ax)
     if which == "residuals":
-        return _scatter_lowess(ax, res, "Residuals")
+        return _scatter_lowess(ax, fit.residuals(), "Residuals")
     if which == "qq":
-        return _qq_exp(ax, res)
+        return _qq_exp(ax, fit.residuals())
     raise ValueError("which must be 'excess', 'tail', 'residuals' or 'qq'")
+
+
+def _profile_curve(ax, res, keep_conf, points=False, **line):
+    """evir's profile curve: R's spline through the profile points above the
+    ``keep_conf`` cut-off (drawn too if ``points``); returns the cut-off."""
+    crit = res.max_loglik - chi2_cut(keep_conf)
+    prof = res.profile[res.profile["loglik"] > crit]
+    if points:
+        ax.plot(prof["x"], prof["loglik"], **_PTS)
+    if len(prof) >= 3:
+        ax.plot(*spline(prof["x"], prof["loglik"], n=200), **line)
+    return crit
 
 
 def _profile_overlay(ax, res, label):
     """evir's overlay of a profile likelihood on a tail plot: estimate and
-    CI as vertical lines, the profile curve against a right-hand axis."""
+    CI as vertical lines, the profile curve against a right-hand axis that
+    spans chi2_1(0.999)/2 below the maximum."""
     plotmax = ax.evip_curve["plotmax"]
     if res.estimate < plotmax:
         ax.axvline(res.estimate, ls="--", color="k", lw=1)
@@ -374,19 +371,14 @@ def _profile_overlay(ax, res, label):
             ax.axvline(b, **_CI)
     if res.profile is None:
         return ax
-    prof = res.profile[np.isfinite(res.profile["loglik"])]
-    prof = prof.sort_values("x").drop_duplicates("x")
     lmax = res.max_loglik
     ax2 = ax.twinx()
     if "x" in ax.evip_curve["alog"]:
         ax2.set_xscale("log")
-    if len(prof) >= 3:
-        sx, sy = spline(prof["x"].to_numpy(), prof["loglik"].to_numpy(), n=200)
-        ax2.plot(sx, sy, **_CI)
-    ax2.set_ylim(lmax - stats.chi2.ppf(0.999, 1), lmax)
+    ax2.set_ylim(_profile_curve(ax2, res, 0.999, **_CI), lmax)
     ax2.set_xlim(ax.get_xlim())
     ax2.axhline(lmax - chi2_cut(res.conf), **_CI)
-    ax2.set_yticks(lmax - stats.chi2.ppf([0.95, 0.99], 1) / 2, ["95", "99"])
+    ax2.set_yticks([lmax - chi2_cut(c) for c in (0.95, 0.99)], ["95", "99"])
     ax2.set_ylabel(f"profile likelihood ({label})")
     return ax
 
@@ -419,19 +411,13 @@ def plot_gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50,
 
 # ------------------------------------------------------------------ GEV fits
 def plot_gev(fit, which: str = "residuals", ax=None):
-    """evir ``plot.gev``: ``"residuals"`` (scatter with lowess) or ``"qq"``
-    (exponential QQ-plot). Residuals are ``(1 + ξ (x − μ)/σ)^(−1/ξ)``, which
-    are Exp(1) if the model fits."""
-    pe = fit.par_ests
-    mu, sigma = float(pe["mu"]), float(pe["sigma"])
-    xi = float(pe["xi"]) if "xi" in pe.index else 0.0
-    x = np.asarray(fit.data, dtype=float)
-    res = (np.exp(-(x - mu) / sigma) if xi == 0
-           else np.exp(-np.log1p(xi * (x - mu) / sigma) / xi))
+    """evir ``plot.gev``: the residuals (:meth:`GEVFit.residuals`, Exp(1) if
+    the model fits) as a scatter with lowess (``"residuals"``) or an
+    exponential QQ-plot (``"qq"``)."""
     if which == "residuals":
-        return _scatter_lowess(ax, res, "Residuals")
+        return _scatter_lowess(ax, fit.residuals(), "Residuals")
     if which == "qq":
-        return _qq_exp(ax, res)
+        return _qq_exp(ax, fit.residuals())
     raise ValueError("which must be 'residuals' or 'qq'")
 
 
@@ -446,13 +432,7 @@ def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "p
     res = rlevel_gev(fit, k_blocks=k_blocks, conf=conf, legacy=legacy)
     ax = _get_ax(ax)
     if which == "profile":
-        prof = res.profile[np.isfinite(res.profile["loglik"])]
-        prof = prof.sort_values("x").drop_duplicates("x")
-        prof = prof[prof["loglik"] > res.max_loglik - chi2_cut(RL_KEEP_CONF)]
-        ax.plot(prof["x"], prof["loglik"], **_PTS)
-        if len(prof) >= 3:
-            sx, sy = spline(prof["x"].to_numpy(), prof["loglik"].to_numpy(), n=200)
-            ax.plot(sx, sy, color="k", lw=1)
+        _profile_curve(ax, res, RL_KEEP_CONF, points=True, color="k", lw=1)
         ax.axhline(res.max_loglik - chi2_cut(conf), color="k", lw=1)
         ax.axvline(res.estimate, color="k", lw=1)
         for b in (res.lower, res.upper):

@@ -16,6 +16,7 @@ from ._validate import (
     check_count,
     warn_small,
 )
+from .tails import _gpd_residuals
 from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
 
 __all__ = ["POTFit", "pot"]
@@ -55,10 +56,8 @@ class POTFit(ConvergenceMixin):
         return time_gaps(self.data.index) * self.intensity
 
     def residuals(self) -> np.ndarray:
-        """``log(1 + xi (x - u) / beta) / xi``: Exp(1) if the GPD fits."""
-        xi, beta = self.par_ests["xi"], self.par_ests["beta"]
-        z = (self.data.to_numpy() - self.threshold) / beta
-        return z if xi == 0 else np.log1p(xi * z) / xi
+        """``log(1 + xi (x - u) / beta) / xi`` of the exceedances: Exp(1) if the GPD fits."""
+        return _gpd_residuals(self.data, self.threshold, self.par_ests)
 
     def summary(self) -> str:
         lines = [f"Point-process POT fit: {self.n_exceed} exceedances of {self.threshold:g} "

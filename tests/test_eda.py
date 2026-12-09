@@ -1,6 +1,7 @@
 """EDA functions against R's evir (tests/reference/fixtures/eda.json)."""
 
 import numpy as np
+import pandas as pd
 import pytest
 from conftest import num, scalar
 
@@ -27,7 +28,7 @@ def test_emplot(fixture):
     for c in fixture("eda")["emplot"]:
         out = emplot(_data(c["data"]))
         np.testing.assert_array_equal(out["x"], num(c["x"]))
-        np.testing.assert_allclose(out["y"], num(c["y"]), rtol=1e-15)
+        np.testing.assert_array_equal(out["y"], num(c["y"]))
 
 
 def test_meplot(fixture):
@@ -35,12 +36,12 @@ def test_meplot(fixture):
         omit = int(scalar(c["omit"]))
         out = meplot(_data(c["data"]), omit=omit, legacy=True)
         np.testing.assert_array_equal(out["threshold"], num(c["x"]))
-        np.testing.assert_allclose(out["mean_excess"], num(c["y"]), rtol=1e-13, equal_nan=True)
+        np.testing.assert_array_equal(out["mean_excess"], num(c["y"]))
         fixed = meplot(_data(c["data"]), omit=omit)
         # the fixed version drops exactly `omit` points and never adds a NaN
         npts = np.unique(np.asarray(_data(c["data"]), dtype=float)).size - 1
         assert len(fixed) == npts - omit and not fixed.isna().any().any()
-        np.testing.assert_allclose(fixed["mean_excess"], num(c["y"])[: len(fixed)], rtol=1e-13)
+        np.testing.assert_array_equal(fixed["mean_excess"], num(c["y"])[: len(fixed)])
 
 
 def test_meplot_definition():
@@ -57,8 +58,10 @@ def test_qplot(fixture):
             q = qplot(_data(c["data"]), xi=xi, trim=_opt(c["trim"]),
                       threshold=_opt(c["threshold"]), legacy=leg)
             np.testing.assert_array_equal(q.x, num(c["x"]))
-            np.testing.assert_allclose(q.y, num(c["y"]), rtol=1e-12)
-            np.testing.assert_allclose([q.intercept, q.slope], num(c["coef"]), rtol=1e-9)
+            # legacy: evir's qgpd; default: scipy's. The line is a least-squares
+            # fit by SVD, R's lsfit by QR
+            np.testing.assert_allclose(q.y, num(c["y"]), rtol=0 if leg else 1e-12)
+            np.testing.assert_allclose([q.intercept, q.slope], num(c["coef"]), rtol=1e-14)
 
 
 def test_hill(fixture):
@@ -68,7 +71,7 @@ def test_hill(fixture):
         x = _data(c["data"])
         out = hill(x, legacy=True, **kw)
         np.testing.assert_array_equal(out["k"], num(c["x"]))
-        np.testing.assert_allclose(out["estimate"], num(c["y"]), rtol=1e-12, equal_nan=True)
+        np.testing.assert_array_equal(out["estimate"], num(c["y"]))
         fixed = hill(x, **kw)
         has_nonpos = (np.asarray(x) <= 0).any()
         if c["option"] == "quantile" and has_nonpos:
@@ -76,9 +79,14 @@ def test_hill(fixture):
             n, npos = len(x), int((np.asarray(x) > 0).sum())
             xi_k = hill(x, option="xi", start=kw["start"], end=kw["end"])["estimate"].to_numpy()
             ratio = fixed["estimate"].to_numpy() / num(c["y"])
-            np.testing.assert_allclose(ratio, (n / npos) ** -xi_k, rtol=1e-10)
+            np.testing.assert_allclose(ratio, (n / npos) ** -xi_k, rtol=1e-14)
         else:
-            np.testing.assert_allclose(fixed["estimate"], num(c["y"]), rtol=1e-12, equal_nan=True)
+            np.testing.assert_array_equal(fixed["estimate"], num(c["y"]))
+
+
+def test_hill_quantile_warns_where_evir_says_the_graph_may_look_strange():
+    with pytest.warns(RuntimeWarning, match="extrapolate"):
+        hill(load_dataset("danish"), option="quantile", p=0.5)
 
 
 def test_hill_end_capped():
@@ -103,7 +111,7 @@ def test_records(fixture):
         for col in ("number", "record", "trial"):
             np.testing.assert_array_equal(out[col], num(c[col]))
         for col in ("expected", "se"):
-            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-14)
+            np.testing.assert_array_equal(out[col], num(c[col]))
 
 
 def test_exindex(fixture):
@@ -116,7 +124,18 @@ def test_exindex(fixture):
         for col in ("N", "K", "un"):
             np.testing.assert_array_equal(out[col], num(c[col]), err_msg=f"{c['data']} {b} {col}")
         for col in ("theta2", "theta"):
-            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-12)
+            np.testing.assert_array_equal(out[col], num(c[col]))
+
+
+def test_records_ignore_nan():
+    out = records([1.0, np.nan, 3, 2, 5])
+    assert out["record"].tolist() == [1, 3, 5] and out["trial"].tolist() == [1, 2, 4]
+
+
+def test_exindex_two_calendar_blocks_round_their_mean_length():
+    days = pd.date_range("2020-01-01", "2021-12-31", freq="D")  # 366 + 365 days
+    x = pd.Series(np.random.default_rng(1).standard_normal(days.size), index=days)
+    assert exindex(x, "year").attrs["r"] == 366  # R: round(365.5)
 
 
 def test_exindex_block_length_chronological():

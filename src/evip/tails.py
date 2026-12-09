@@ -61,6 +61,10 @@ class GPDFit(ConvergenceMixin):
                          f"convergence code {self.convergence}")
         return "\n".join(lines)
 
+    def residuals(self) -> np.ndarray:
+        """``log(1 + xi (x - u) / beta) / xi`` of the exceedances: Exp(1) if the GPD fits."""
+        return _gpd_residuals(self.data, self.threshold, self.par_ests)
+
     def plot(self, which: str = "tail", **kwargs):
         """Draw a diagnostic plot ("excess", "tail", "residuals" or "qq"); needs matplotlib.
         See :func:`evip.plot.plot_gpd`."""
@@ -68,6 +72,12 @@ class GPDFit(ConvergenceMixin):
         return plot_gpd(self, which, **kwargs)
 
     __str__ = summary
+
+
+def _gpd_residuals(x, u, par_ests) -> np.ndarray:
+    xi, beta = float(par_ests["xi"]), float(par_ests["beta"])
+    z = (np.asarray(x, dtype=float) - u) / beta
+    return z if xi == 0 else np.log1p(xi * z) / xi
 
 
 def _gpd_nll(theta, excess):
