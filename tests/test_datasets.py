@@ -47,13 +47,9 @@ def test_python_friendly_name():
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_matches_r_dump(name):
     """Compare against tests/reference/dump_datasets.R output (hex floats)."""
-    ref_file = REF / f"{name}.csv"
-    if not ref_file.exists():
-        pytest.skip("R reference dump not generated")
-    ref = pd.read_csv(ref_file, dtype=str)
+    ref = pd.read_csv(REF / f"{name}.csv", dtype=str)
     s = load_dataset(name)
     ref_values = np.array([float.fromhex(v) for v in ref["value"]])
     np.testing.assert_array_equal(s.to_numpy(), ref_values)  # exact
     if "date" in ref:
         assert list(s.index.strftime("%Y-%m-%d")) == list(ref["date"])
-

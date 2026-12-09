@@ -2,6 +2,7 @@
 (fixtures/phase4.json) and against independent calculations for the default
 behaviour; the profile_ci helper on a profile with known endpoints."""
 
+import dataclasses
 import math
 
 import numpy as np
@@ -13,8 +14,6 @@ from evip import load_dataset
 from evip._profile import Profile, profile_ci
 from evip.bmax import _gev_nll, gev, rlevel_gev
 from evip.tails import _gpd_nll, gpd, gpd_q, gpd_sfall, quant, shape
-
-pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
 
 DATA = {"danish": lambda: load_dataset("danish"), "-bmw": lambda: -load_dataset("bmw"),
         "nidd.thresh": lambda: load_dataset("nidd.thresh"),
@@ -40,8 +39,8 @@ def test_shape_legacy(fixture):
         out = shape(DATA[c["data"]](), legacy=True, **kw)
         np.testing.assert_array_equal(out["exceedances"], num(c["exceedances"]))
         np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
-        np.testing.assert_allclose(out["shape"], num(c["shape"]), rtol=1e-12)
-        np.testing.assert_allclose(out["se"], num(c["se"]), rtol=1e-12)
+        np.testing.assert_array_equal(out["shape"], num(c["shape"]))
+        np.testing.assert_array_equal(out["se"], num(c["se"]))
 
 
 def test_quant_legacy(fixture):
@@ -49,8 +48,9 @@ def test_quant_legacy(fixture):
         kw = {k: int(scalar(c[k])) for k in ("models", "start", "end")}
         out = quant(DATA[c["data"]](), p=scalar(c["p"]), legacy=True, **kw)
         np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
-        for col in ("qest", "lower", "upper"):
-            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-12)
+        np.testing.assert_array_equal(out["qest"], num(c["qest"]))
+        for col in ("lower", "upper"):  # scipy's normal quantile is not R's qnorm
+            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-14)
 
 
 def test_gpd_q_sfall_legacy(fixture):
@@ -63,10 +63,10 @@ def test_gpd_q_sfall_legacy(fixture):
                  ("q_eplot", gpd_q(f, 0.99, tail=False, legacy=True)),
                  ("sfall", gpd_sfall(f, p, legacy=True))]
         for key, res in cases:  # grid + spline: identical to R
-            np.testing.assert_allclose(res.as_series().to_numpy(), num(c[key]), rtol=1e-12,
-                                       err_msg=f"{c['data']} {key}")
+            np.testing.assert_array_equal(res.as_series().to_numpy(), num(c[key]),
+                                          err_msg=f"{c['data']} {key}")
         wald = gpd_q(f, p, ci_type="wald", legacy=True)
-        np.testing.assert_allclose(wald.as_series().to_numpy(), num(c["q_wald"]), rtol=1e-7)
+        np.testing.assert_allclose(wald.as_series().to_numpy(), num(c["q_wald"]), rtol=1e-14)
 
 
 def test_rlevel_legacy(fixture):
@@ -77,15 +77,16 @@ def test_rlevel_legacy(fixture):
         f = gev(DATA[c["data"]](), block=block, legacy=True)
         assert f.nllh_final == scalar(c["nllh_final"])
         res = rlevel_gev(f, scalar(c["k_blocks"]), legacy=True)
-        np.testing.assert_allclose(list(res), num(c["rlevel"]), rtol=1e-12)
+        np.testing.assert_array_equal(list(res), num(c["rlevel"]))
 
 
 # ------------------------------------------------- fixed behaviour, checked
 def _brute_profile(nll_of_nuisance, starts):
     best = math.inf
     for x0 in starts:
-        r = optimize.minimize(nll_of_nuisance, x0, method="Nelder-Mead",
-                              options=dict(xatol=1e-11, fatol=1e-12, maxiter=40000))
+        with np.errstate(invalid="ignore"):  # inf - inf where the simplex is infeasible
+            r = optimize.minimize(nll_of_nuisance, x0, method="Nelder-Mead",
+                                  options=dict(xatol=1e-11, fatol=1e-12, maxiter=40000))
         best = min(best, r.fun)
     return -best
 
@@ -102,7 +103,8 @@ def test_gpd_q_endpoints_are_exact():
             def nll(t, z=z):
                 g = (a ** (-t[0]) - 1) / t[0]
                 return _gpd_nll((t[0], (z - f.threshold) / g), excess) if g > 0 else math.inf
-            assert _brute_profile(nll, [[0.5], [0.2], [0.9], [0.05]]) == pytest.approx(cut, abs=1e-6)
+            lp = _brute_profile(nll, [[0.5], [0.2], [0.9], [0.05]])
+            assert lp == pytest.approx(cut, abs=1e-6)
         assert res.lower < res.estimate < res.upper
 
 
@@ -123,7 +125,7 @@ def test_gpd_sfall_not_truncated_at_plot_edge():
         return _gpd_nll((t[0], (1 - t[0]) * (res.upper - f.threshold) / g1), excess)
     assert _brute_profile(nll, [[0.5], [0.7], [0.9], [0.3]]) == pytest.approx(cut, abs=1e-6)
     with pytest.raises(ValueError, match="infinite"):
-        gpd_sfall(f.__class__(**{**f.__dict__, "par_ests": f.par_ests * [0 + 2.4, 1]}), 0.99)
+        gpd_sfall(dataclasses.replace(f, par_ests=f.par_ests * [2.4, 1]), 0.99)  # xi > 1
 
 
 def test_wald_is_correct_delta_method():
@@ -149,8 +151,7 @@ def test_quant_fixed_matches_gpd_q_wald():
     for _, row in tab.iterrows():
         f = gpd(x, nextremes=int(row["exceedances"]), information="expected")
         r = gpd_q(f, 0.999, ci_type="wald")
-        assert row["qest"] == pytest.approx(r.estimate, rel=1e-12)
-        assert row["se"] == pytest.approx(r.se, rel=1e-10)
+        assert (row["qest"], row["se"]) == (r.estimate, r.se)
 
 
 def test_quant_uses_actual_exceedances():
@@ -199,7 +200,8 @@ def test_ci_result_unpacking():
     f = gpd(load_dataset("danish"), threshold=10)
     lo, est, hi = gpd_q(f, 0.99)
     assert lo < est < hi
-    assert list(gpd_q(f, 0.99, ci_type="wald").as_series().index) == ["lower", "estimate", "se", "upper"]
+    wald = gpd_q(f, 0.99, ci_type="wald").as_series()
+    assert list(wald.index) == ["lower", "estimate", "se", "upper"]
 
 
 # ------------------------------------------------------- profile_ci helper
@@ -215,8 +217,8 @@ def test_profile_ci_finds_the_exact_endpoints(conf):
     est, s = 3.0, 0.7
     half = s * math.sqrt(stats.chi2.ppf(conf, 1))
     res = profile_ci(_quadratic_profile(est, s), est, 0.0, conf, s, fallback_step=1.0)
-    assert res.lower == pytest.approx(est - half, rel=1e-8)
-    assert res.upper == pytest.approx(est + half, rel=1e-8)
+    assert res.lower == pytest.approx(est - half, rel=1e-11)
+    assert res.upper == pytest.approx(est + half, rel=1e-11)
     assert res.method == "likelihood" and res.estimate == est and res.max_loglik == 0.0
 
 
@@ -233,7 +235,7 @@ def test_profile_ci_brackets_with_the_fallback_step_when_the_se_is_unusable(se):
     est, s = 3.0, 0.7
     half = s * math.sqrt(stats.chi2.ppf(0.95, 1))
     res = profile_ci(_quadratic_profile(est, s), est, 0.0, 0.95, se, fallback_step=0.05)
-    assert (res.lower, res.upper) == pytest.approx((est - half, est + half), rel=1e-8)
+    assert (res.lower, res.upper) == pytest.approx((est - half, est + half), rel=1e-11)
 
 
 @pytest.mark.parametrize("unit", [1e-9, 1e6])

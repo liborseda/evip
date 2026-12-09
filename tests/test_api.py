@@ -1,6 +1,9 @@
 """Shape of the public API (names, modules); no numerics."""
 
+import copy
 import pkgutil
+
+import numpy as np
 
 import evip
 
@@ -21,10 +24,6 @@ def test_all_names_resolve():
 
 
 def test_convergence_code_and_converged_flag():
-    import copy
-
-    import numpy as np
-
     rng = np.random.default_rng(0)
     x = rng.exponential(size=600)
     fits = [

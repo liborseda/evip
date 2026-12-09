@@ -3,17 +3,17 @@ import pandas as pd
 import pytest
 from conftest import num, scalar
 
-from evip import load_dataset
+from evip import load_dataset, pot
 from evip.utils import decluster, findthresh
 
 
 def test_findthresh_matches_r(fixture):
     f = fixture("findthresh")
-    danish, bmw = load_dataset("danish"), load_dataset("bmw")
-    np.testing.assert_array_equal(findthresh(danish, num(f["danish_ne"]).astype(int)), num(f["danish"]))
-    np.testing.assert_array_equal(findthresh(bmw, num(f["bmw_ne"]).astype(int)), num(f["bmw"]))
-    np.testing.assert_array_equal(findthresh(num(f["ties_data"]), num(f["ties_ne"]).astype(int)),
-                                  num(f["ties"]))
+    data = {"danish": load_dataset("danish"), "bmw": load_dataset("bmw"),
+            "ties": num(f["ties_data"])}
+    for name, x in data.items():
+        np.testing.assert_array_equal(findthresh(x, num(f[name + "_ne"]).astype(int)),
+                                      num(f[name]))
 
 
 def test_findthresh_scalar_and_errors():
@@ -66,7 +66,6 @@ def test_decluster_plain_array():
 
 
 def test_one_column_frame_keeps_its_dates():
-    from evip import pot
     s = load_dataset("danish")
     assert pot(s.to_frame(), 10).span == pot(s, 10).span == 4015.0  # days, not observations
     with pytest.raises(ValueError, match="2 columns"):

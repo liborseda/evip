@@ -1,12 +1,14 @@
 """GPD / GEV / Gumbel fits against R's evir (tests/reference/fixtures/fits.json).
 
-* legacy=True must follow R's optimiser path: identical estimates,
-  log-likelihood and standard errors (bit-exact in practice; asserted at 1e-12).
+* legacy=True must follow R's optimiser path: R's estimates and log-likelihood
+  bit for bit, standard errors to 1e-14 (R and numpy invert the Hessian with
+  different LAPACKs).
 * the default mode must reach the optimum: compared with R run at
   reltol = 1e-14 (the likelihood is flat to ~1e-12 there, so estimates agree
-  to ~1e-6).
+  to ~1e-6; standard errors differ by the Hessian step, B15).
 """
 
+import dataclasses
 import warnings
 
 import numpy as np
@@ -18,7 +20,8 @@ from evip import block_maxima, load_dataset
 from evip.bmax import gev, gumbel
 from evip.tails import gpd, riskmeasures
 
-pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")
+EXACT = dict(par_rtol=0, se_rtol=1e-14, nll_atol=0)
+TIGHT = dict(par_rtol=1e-5, se_rtol=1e-4, nll_atol=1e-9)
 
 
 def _gpd_data(case):
@@ -70,18 +73,22 @@ def test_gpd(fixture):
         assert fit.threshold == scalar(ref["threshold"])
         assert fit.n_exceed == int(scalar(ref["n_exceed"]))
         assert fit.p_less_thresh == scalar(ref["p_less_thresh"])
-        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
+        _check_fit(fit, ref, **EXACT)
         assert fit.convergence == int(scalar(ref["converged"]))
 
         _check_fit(gpd(x, information="expected", legacy=True, **kw), case["ml_expected"],
-                   par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
+                   **EXACT)
         for leg in (True, False):  # PWM is closed form: identical in both modes
-            _check_fit(gpd(x, method="pwm", legacy=leg, **kw), case["pwm"],
-                       par_rtol=1e-12, se_rtol=1e-12, nll_atol=0)
+            with warnings.catch_warnings(record=True) as w:
+                warnings.simplefilter("always")
+                pwm = gpd(x, method="pwm", legacy=leg, **kw)
+            _check_fit(pwm, case["pwm"], **EXACT)
+            # as evir: a warning and NaN standard errors for xi > 0.5
+            assert len(w) == (pwm.par_ests["xi"] > 0.5) == pwm.par_ses.isna().all()
 
         ref = case["ml_observed_tight"]
         fit = gpd(x, **kw)
-        _check_fit(fit, ref, par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-9)
+        _check_fit(fit, ref, **TIGHT)
         # default is at least as good an optimum as R's default run
         assert fit.nllh_final <= scalar(case["ml_observed"]["nllh_final"]) + 1e-9
 
@@ -101,6 +108,7 @@ def _block(case):
     return None if np.isnan(v) else int(v)
 
 
+@pytest.mark.filterwarnings("ignore:final group contains only")
 def test_gev_and_gumbel(fixture):
     for case in fixture("fits")["gev"]:
         x, block = _gev_data(case["data"]), _block(case)
@@ -108,19 +116,18 @@ def test_gev_and_gumbel(fixture):
         fit = gev(x, block=block, legacy=True)
         np.testing.assert_array_equal(fit.data, num(ref["maxima"]))  # same blocks, same order
         assert fit.n == int(scalar(ref["n"]))
-        _check_fit(fit, ref, par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
+        _check_fit(fit, ref, **EXACT)
 
         fit = gev(x, block=block)
         np.testing.assert_array_equal(np.sort(fit.data), np.sort(num(ref["maxima"])))
-        _check_fit(fit, case["tight"], par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-8)
+        _check_fit(fit, case["tight"], **TIGHT)
         assert fit.nllh_final <= scalar(ref["nllh_final"]) + 1e-9
 
         if "gumbel" in case:
             g = gumbel(x, block=block, legacy=True)
             np.testing.assert_array_equal(g.data, num(case["gumbel"]["maxima"]))
-            _check_fit(g, case["gumbel"], par_rtol=1e-12, se_rtol=1e-12, nll_atol=1e-9)
-            _check_fit(gumbel(x, block=block), case["gumbel_tight"],
-                       par_rtol=1e-5, se_rtol=2e-3, nll_atol=1e-8)
+            _check_fit(g, case["gumbel"], **EXACT)
+            _check_fit(gumbel(x, block=block), case["gumbel_tight"], **TIGHT)
 
 
 def test_calendar_blocks_chronological():
@@ -135,10 +142,10 @@ def test_calendar_blocks_chronological():
 def test_partial_block_warning():
     x = load_dataset("nidd.thresh")  # 154 obs
     with pytest.warns(UserWarning, match="final group contains only 4"):
-        gev(x, block=50)
+        gev(x, block=10)
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
-        gev(x, block=50, legacy=True)  # evir's gev is silent
+        gev(x, block=10, legacy=True)  # evir's gev is silent
         gev(x, block=7)  # 22 even blocks: no partial-block or small-sample warning
 
 
@@ -147,18 +154,18 @@ def test_riskmeasures(fixture):
     fit = gpd(load_dataset("danish"), threshold=10, legacy=True)
     rm = riskmeasures(fit, num(ref["p"]))
     assert list(rm.columns) == ["p", "quantile", "sfall"]
-    np.testing.assert_allclose(rm["quantile"], num(ref["quantile"]), rtol=1e-12)
-    np.testing.assert_allclose(rm["sfall"], num(ref["sfall"]), rtol=1e-12)
+    np.testing.assert_allclose(rm["quantile"], num(ref["quantile"]), rtol=1e-15)
+    np.testing.assert_allclose(rm["sfall"], num(ref["sfall"]), rtol=1e-15)
 
 
 def test_riskmeasures_edge_cases():
     fit = gpd(load_dataset("danish"), threshold=10)
-    exp_fit = fit.__class__(**{**fit.__dict__, "par_ests": pd.Series([0.0, 5.0], index=["xi", "beta"])})
+    exp_fit = dataclasses.replace(fit, par_ests=pd.Series([0.0, 5.0], index=["xi", "beta"]))
     rm = riskmeasures(exp_fit, [0.99])
     lam = 1 / (1 - fit.p_less_thresh)
-    assert rm["quantile"][0] == pytest.approx(10 - 5 * np.log(lam * 0.01))
-    assert rm["sfall"][0] == pytest.approx(rm["quantile"][0] + 5)  # exponential: ES = VaR + beta
-    heavy = fit.__class__(**{**fit.__dict__, "par_ests": pd.Series([1.2, 5.0], index=["xi", "beta"])})
+    assert rm["quantile"][0] == pytest.approx(10 - 5 * np.log(lam * 0.01), rel=1e-15)
+    assert rm["sfall"][0] == pytest.approx(rm["quantile"][0] + 5, rel=1e-15)  # ES = VaR + beta
+    heavy = dataclasses.replace(fit, par_ests=pd.Series([1.2, 5.0], index=["xi", "beta"]))
     assert np.isinf(riskmeasures(heavy, [0.99])["sfall"][0])
     with pytest.warns(RuntimeWarning, match="below the threshold"):
         riskmeasures(fit, [0.5])
@@ -205,7 +212,7 @@ def test_b15_hessian_step_small_parameters():
     from evip.potpp import pot
     x = -load_dataset("bmw")
     g, p = gpd(x, threshold=0.025), pot(x, threshold=0.025)
-    assert p.par_ses["xi"] == pytest.approx(g.par_ses["xi"], rel=1e-3)
+    assert p.par_ses["xi"] == pytest.approx(g.par_ses["xi"], rel=1e-4)
     leg = pot(x, threshold=0.025, legacy=True)
     assert leg.par_ses["xi"] < 0.5 * g.par_ses["xi"]
 
@@ -241,4 +248,5 @@ def test_b19_gpd_moment_start_outside_the_support():
     e = np.r_[np.random.default_rng(0).uniform(0.9, 1.1, 30), 2.5]
     fit = gpd(e, threshold=0.0)
     assert fit.convergence == 0 and fit.nllh_final < 26
-    assert gpd(e, threshold=0.0, legacy=True).nllh_final == 1e6
+    with pytest.warns(RuntimeWarning, match="Hessian is singular"):
+        assert gpd(e, threshold=0.0, legacy=True).nllh_final == 1e6
