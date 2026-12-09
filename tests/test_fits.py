@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import num, scalar
+from conftest import corr, num, scalar
 
 from evip import block_maxima, load_dataset
 from evip.bmax import gev, gumbel
@@ -59,7 +59,6 @@ def _check_fit(fit, ref, *, par_rtol, se_rtol, nll_atol):
     # Off-diagonal covariances can be near zero, so compare the correlation
     # matrix with an absolute tolerance (the diagonal is covered by par_ses).
     vc_ref = num(ref["varcov"]).reshape(fit.varcov.shape, order="F")
-    corr = lambda v: v / np.sqrt(np.outer(np.diag(v), np.diag(v)))
     np.testing.assert_allclose(corr(fit.varcov), corr(vc_ref), rtol=0, atol=se_rtol * 10)
     if ref.get("nllh_final") is not None and not np.isnan(scalar(ref["nllh_final"])):
         assert fit.nllh_final == pytest.approx(scalar(ref["nllh_final"]), abs=nll_atol)
@@ -177,7 +176,7 @@ def test_gpd_argument_checks():
         gpd(x)
     with pytest.raises(ValueError, match="EITHER"):
         gpd(x, threshold=10, nextremes=100)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="method must be 'ml' or 'pwm', got 'mom'"):
         gpd(x, threshold=10, method="mom")
 
 

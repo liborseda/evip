@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "evip"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Extreme value statistics in Python: a port of the R package evir (McNeil's EVIS)"
 readme = "README.md"
 license = "GPL-2.0-or-later"
@@ -12,10 +12,16 @@ requires-python = ">=3.10"
 authors = [{ name = "evip contributors" }]
 dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0"]
 
+[project.urls]
+Repository = "https://github.com/liborseda/evip"
+
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
 docs = ["matplotlib", "nbformat", "nbclient", "ipykernel"]
-dev = ["pytest>=7", "rdata>=0.11", "matplotlib>=3.7"]
+dev = ["pytest>=7", "ruff", "matplotlib>=3.7", "rdata>=0.11"]  # rdata: convert_datasets.py
+
+[tool.hatch.version]
+path = "src/evip/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/evip"]
@@ -24,3 +30,15 @@ packages = ["src/evip"]
 testpaths = ["tests"]
 # a warning is a failure unless the test expects it (deprecations are only shown)
 filterwarnings = ["error", "default::DeprecationWarning", "default::PendingDeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "ISC", "RUF100"]
+ignore = [
+    "B023",  # closures called within their loop
+    "B905",  # zip() of arrays of equal length
+    "C408",  # dict(key=value) for keyword sets
+]

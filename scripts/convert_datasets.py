@@ -32,7 +32,9 @@ DATASETS = {
     "nidd.thresh": "High levels of the River Nidd, Yorkshire, above a threshold of 65.",
     "siemens": "Daily log returns on Siemens share price, 1973-01-02 to 1996-07-23.",
     "sp.raw": "Daily closing values of the S&P index, 1960-01-04 to 1993-06-11.",
-    "spto87": "Daily returns on the S&P index in per cent, 100*(P_t/P_{t-1} - 1), 1960-01-05 to 1987-10-16 (evir's documentation calls them log returns; they match sp.raw as simple returns).",
+    "spto87": "Daily returns on the S&P index in per cent, 100*(P_t/P_{t-1} - 1), 1960-01-05 "
+    "to 1987-10-16 (evir's documentation calls them log returns; they match sp.raw as "
+    "simple returns).",
 }
 
 
@@ -69,7 +71,8 @@ def convert(src_dir: Path, out_dir: Path) -> dict:
             assert len(secs) == len(values)
             assert np.all(secs % 86400 == 0), f"{name}: times are not whole UTC days"
             assert np.all(np.diff(secs) >= 0), f"{name}: times are not non-decreasing"
-            dates = [dt.datetime.fromtimestamp(s, dt.UTC).date().isoformat() for s in secs]
+            dates = [dt.datetime.fromtimestamp(s, dt.timezone.utc).date().isoformat()
+                     for s in secs]
 
         path = out_dir / f"{name}.csv"
         with path.open("w", newline="") as fh:
@@ -90,7 +93,7 @@ def convert(src_dir: Path, out_dir: Path) -> dict:
             "sum": float(values.sum()),
             "sha256_values": hashlib.sha256(values.tobytes()).hexdigest(),
             "description": description,
-            "source": "evir 1.7-4 (CRAN), data/" + f"{name}.rda",
+            "source": f"evir 1.7-4 (CRAN), data/{name}.rda",
         }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest

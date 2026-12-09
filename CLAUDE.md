@@ -52,9 +52,10 @@ hand-written, so re-check them after changes that move results).
 - Fit results keep R's `optim` code in `convergence` (0 = success);
   `converged` is a bool property (`ConvergenceMixin` in `_optim.py`).
 - Modules mirror evir files: `distributions`, `utils` (findthresh, decluster,
-  block_maxima, time_ordered), `eda`, `bmax`, `tails` (evir's pot.R: gpd, riskmeasures, shape, quant,
-  gpd_q, gpd_sfall), `potpp` (the function `pot`), `bvpot`, `datasets`; `plot`
-  (matplotlib, imported lazily; `which=` replaces evir's menus).
+  block_maxima, time_ordered), `eda`, `bmax`, `tails` (evir's pot.R: gpd,
+  riskmeasures, shape, quant, gpd_q, gpd_sfall), `potpp` (the function `pot`),
+  `bvpot`, `datasets`; `plot` (matplotlib, imported lazily; `which=` replaces
+  evir's menus).
 - No module shares its name with a public function (`evip.pot` is the function
   from `potpp.py`; the GPD tools live in `tails.py`); `tests/test_api.py` guards it.
 
@@ -70,7 +71,8 @@ hand-written, so re-check them after changes that move results).
   gap: a loose one hides a lost R-exact sum.
 - Warnings fail the suite (`filterwarnings` in `pyproject.toml`): assert an
   expected one with `pytest.warns`, or filter it by its message on the test.
-- Run: `.venv/bin/pytest -q` (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
+- Run: `.venv/bin/pytest -q` and `.venv/bin/ruff check src tests scripts`
+  (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):

@@ -13,7 +13,7 @@ import pandas as pd
 from scipy import stats
 
 from ._rcompat import ppoints, r_cumsum, r_log, r_mean, r_pow
-from ._validate import check_conf, check_prob, warn
+from ._validate import check_choice, check_conf, check_count, check_prob, warn
 from .distributions import qgpd
 from .utils import as_series, block_maxima, findthresh
 
@@ -127,8 +127,7 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
     evir's quantile uses the number of positive observations for ``n`` (B12)
     and gives NaN rows beyond it (B5); ``legacy=True`` reproduces both.
     """
-    if option not in ("alpha", "xi", "quantile"):
-        raise ValueError("option must be 'alpha', 'xi' or 'quantile'")
+    check_choice(option, ("alpha", "xi", "quantile"), "option")
     if option == "quantile":
         if p is None:
             raise ValueError("Input a value for the probability p")
@@ -138,6 +137,7 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
     ordered = np.sort(x_all)[::-1]
     ordered = ordered[ordered > 0]
     n = ordered.size
+    check_count(n, 2, "hill needs positive observations")
     n_q = n if legacy else x_all.size
     if option == "quantile" and p < 1 - start / n_q:
         warn(f"p is below 1 - start/n = {1 - start / n_q:.5g}; estimates extrapolate "
@@ -161,6 +161,8 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
     top, start = int(min(end, x_all.size if legacy else n)), int(start)
     step = 1 if top < start else -1  # R's top:start runs either way
     ks = np.arange(top, start + step, step)
+    if not legacy:
+        ks = ks[ks <= n]  # B5
     sel = np.minimum(ks, n + 1) - 1  # R: an index beyond n gives NA
     est, se = np.append(y, np.nan)[sel], np.append(ses, np.nan)[sel]
     if ci and option != "quantile":
@@ -182,17 +184,17 @@ def records(data, conf_level: float = 0.95) -> pd.DataFrame:
     band ``lower``/``upper`` at ``conf_level`` that evir plots (lower bounded
     by 1). NaN observations are dropped first.
     """
+    z = stats.norm.ppf(0.5 + check_conf(conf_level, "conf_level") / 2)
     x = _clean(data)
     i = np.arange(1, x.size + 1)
-    record = np.maximum.accumulate(x)
     expected = r_cumsum(1 / i)
     se = np.sqrt(expected - r_cumsum(1 / (i * i)))
-    new = np.concatenate([[True], record[1:] != record[:-1]])
-    trial = i[new]
-    expected, se = expected[new], se[new]
-    z = stats.norm.ppf(0.5 + check_conf(conf_level, "conf_level") / 2)
-    return pd.DataFrame({"number": np.arange(1, trial.size + 1), "record": record[new],
-                         "trial": trial, "expected": expected, "se": se,
+    # the running maximum never decreases, so its sorted distinct values are the
+    # records in order, each first reached at index `first`
+    record, first = np.unique(np.maximum.accumulate(x), return_index=True)
+    expected, se = expected[first], se[first]
+    return pd.DataFrame({"number": np.arange(1, record.size + 1), "record": record,
+                         "trial": first + 1, "expected": expected, "se": se,
                          "lower": np.maximum(expected - z * se, 1),
                          "upper": expected + z * se})
 
@@ -223,10 +225,10 @@ def exindex(data, block: int | str, start: int = 5, end: int | None = None, *,
     n = sorted_desc.size
     bmax, lengths = block_maxima(s, block, legacy=legacy)
     if isinstance(block, str):  # R: lengths[2:(nb - 1)], which is all of them for nb = 2
-        r = int(round(r_mean(lengths[1:-1] if lengths.size > 2 else lengths)))
+        r = round(r_mean(lengths[1:-1] if lengths.size > 2 else lengths))
     else:
         r = int(block)
-    k = int(round(n / r))
+    k = round(n / r)
     bsorted = np.sort(bmax[~np.isnan(bmax)])[::-1]  # R drops the NA maxima
     un = np.unique(bsorted)[::-1][1:]
     K = np.array([np.count_nonzero(bsorted > u) for u in un])

@@ -94,6 +94,9 @@ def test_hill_end_capped():
     npos = int((x > 0).sum())
     assert hill(x, end=10**6)["k"].iloc[0] == npos
     assert hill(x, end=10**6, legacy=True)["estimate"].isna().any()  # evir's NA rows
+    five = [1.0, 2, 3, 4, 5]  # fewer than start = 15: R's 5:15 runs upwards
+    assert hill(five)["k"].tolist() == [5]
+    assert hill(five, legacy=True)["k"].tolist() == list(range(5, 16))
 
 
 def test_hill_quantile_consistent_with_gpd_tail():
@@ -125,7 +128,9 @@ def test_exindex(fixture):
 
 def test_records_ignore_nan():
     out = records([1.0, np.nan, 3, 2, 5])
-    assert out["record"].tolist() == [1, 3, 5] and out["trial"].tolist() == [1, 2, 4]
+    assert out["record"].tolist() == [1, 3, 5]
+    assert out["trial"].tolist() == [1, 2, 4]
+    assert records([np.nan]).empty
 
 
 def test_exindex_two_calendar_blocks_round_their_mean_length():

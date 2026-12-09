@@ -32,7 +32,10 @@ def test_spline_fmm(fixture):
 def test_spline_reproduces_cubic():
     # fmm end conditions are exact for cubic polynomials
     x = np.array([0.0, 0.7, 1.5, 2.0, 3.1, 4.0])
-    f = lambda t: 2 - t + 0.5 * t**2 - 0.3 * t**3
+
+    def f(t):
+        return 2 - t + 0.5 * t**2 - 0.3 * t**3
+
     sx, sy = rc.spline(x, f(x), n=50)
     np.testing.assert_allclose(sy, f(sx), rtol=1e-12, atol=1e-12)
 

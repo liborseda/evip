@@ -135,8 +135,9 @@ are unaffected.
 
 ### B5: `hill` with `end` beyond the positive data
 evir sizes the index by the full data length, so `end` larger than the number
-of positive observations gives NaN rows. evip caps `end` there; `legacy=True`
-keeps evir's NaN rows.
+of positive observations gives NaN rows, as does a `start` above it (R's
+`end:start` then runs upwards). evip stops the sweep at the last positive
+observation; `legacy=True` keeps evir's NaN rows.
 
 ### B13: `meplot(omit = )` off by one
 evir already drops the largest distinct value (it has no excesses), then
@@ -358,6 +359,7 @@ results. evip raises `ValueError` with a message that says what is wrong
 | a probability `p` not strictly in (0, 1) (`riskmeasures`, `quant`, `gpd_q`, `gpd_sfall`, `hill`) | NaN or ±Inf rows | `ValueError` |
 | a confidence level not in (0, 1): `conf`, `ci_p`, `conf_level` (`ci` may also be 0 for "no interval", as in evir) | NaN, or an overflow | `ValueError` |
 | `k_blocks <= 1` in `rlevel_gev` | `log(0)` | `ValueError` |
+| fewer than 2 positive observations in `hill` | an R error (in the plot) | `ValueError` |
 | an unsorted time index | meaningless numbers (B18) | sorted with a warning |
 | `p` at or below `p_less_thresh` in `gpd_q`, `gpd_sfall` (`tail=True`): a quantile below the threshold | the GPD extrapolated below its threshold; the likelihood interval fails in `spline` | `ValueError` (legacy: as evir) |
 
@@ -379,9 +381,9 @@ instead of an R error or a NaN: a likelihood interval (`gpd_q`, `gpd_sfall`)
 for a threshold ≤ 0 (evir's grid is log-spaced from the threshold); no
 profile grid point near the maximum (R: `spline` finds "zero non-NA
 points"); a Wald interval whose variance estimate is negative or NaN (evir
-divides by the threshold, so a threshold of 0 usually gives NaN). By default an interval raises `ValueError` if the
-profile likelihood at the estimate is already below the cut-off, which means
-the fit is not at its maximum.
+divides by the threshold, so a threshold of 0 usually gives NaN). By default
+an interval raises `ValueError` if the profile likelihood at the estimate is
+already below the cut-off, which means the fit is not at its maximum.
 
 ### Other API differences (no numerical change)
 

@@ -133,7 +133,10 @@ def test_wald_is_correct_delta_method():
     lam = 1 / (1 - f.p_less_thresh)
     for p in (0.99, 0.999):
         a = lam * (1 - p)
-        q = lambda th: f.threshold + th[1] * (a ** (-th[0]) - 1) / th[0]
+
+        def q(th, a=a):
+            return f.threshold + th[1] * (a ** (-th[0]) - 1) / th[0]
+
         th0, eps = f.par_ests.to_numpy(), 1e-6
         grad = np.array([(q(th0 + d) - q(th0 - d)) / (2 * eps) for d in np.eye(2) * eps])
         se = math.sqrt(grad @ f.varcov @ grad)
@@ -176,12 +179,14 @@ def test_rlevel_fixed_endpoints_and_b7():
     f = gev(x)
     res = rlevel_gev(f, 100)
     legacy = rlevel_gev(gev(x, legacy=True), 100, legacy=True)
-    xi, s, mu = f.par_ests
+    xi, s, _ = f.par_ests
     yp = -math.log(1 - 0.01)
     cut = -f.nllh_final - stats.chi2.ppf(0.95, 1) / 2
     for z in (res.lower, res.upper):
-        nll = lambda t, z=z: (_gev_nll((t[0], t[1], z - t[1] * (yp ** (-t[0]) - 1) / t[0]),
-                                       x.to_numpy()) if t[1] > 0 else math.inf)
+        def nll(t, z=z):  # the location given by the return level z
+            mu = z - t[1] * (yp ** (-t[0]) - 1) / t[0]
+            return _gev_nll((t[0], t[1], mu), x.to_numpy()) if t[1] > 0 else math.inf
+
         lp = _brute_profile(nll, [[xi, s], [0.1, 30], [0.5, 40], [0.8, 50], [1.0, 60]])
         assert lp == pytest.approx(cut, abs=1e-5)
     # evir's upper limit (816) is far inside the real interval (B7)

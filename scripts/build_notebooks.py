@@ -110,7 +110,8 @@ with the *same* shape $\\xi$ as the GEV and a scale $\\beta$ that depends on
 $u$. Combined with the empirical exceedance rate $N_u/n$, this gives a model
 for the whole tail:
 
-$$P(X > x) \\approx \\frac{N_u}{n}\\left(1 + \\xi\\,\\frac{x-u}{\\beta}\\right)^{-1/\\xi}, \\qquad x > u.$$
+$$P(X > x) \\approx \\frac{N_u}{n}\\left(1 + \\xi\\,\\frac{x-u}{\\beta}\\right)^{-1/\\xi},
+\\qquad x > u.$$
 
 From it follow the tail quantile (value at risk) $x_p$ and the expected
 shortfall $E[X \\mid X > x_p]$, computed in notebook 01.
@@ -127,7 +128,8 @@ GPD). Here are the three GEV types and the GPD with the same shapes.
 x = np.linspace(-4, 8, 600)
 y = np.linspace(0, 6, 600)
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 4))
-for xi, lab in [(-0.4, "ξ = -0.4 (Weibull type)"), (0.0, "ξ = 0 (Gumbel)"), (0.5, "ξ = 0.5 (Fréchet type)")]:
+for xi, lab in [(-0.4, "ξ = -0.4 (Weibull type)"), (0.0, "ξ = 0 (Gumbel)"),
+                (0.5, "ξ = 0.5 (Fréchet type)")]:
     a1.plot(x, evip.dgev(x, xi=xi), label=lab)
     a2.plot(y, evip.dgpd(y, xi=xi), label=lab)
 a1.set_title("GEV densities (μ = 0, σ = 1)"); a1.legend()
@@ -152,7 +154,8 @@ evir's data sets ship with evip. Dated series come back as a pandas Series
 with a `DatetimeIndex`.
 """),
     code("""
-pd.DataFrame({n: evip.dataset_info(n) for n in evip.list_datasets()}).T[["n", "first_date", "last_date", "description"]]
+info = pd.DataFrame({n: evip.dataset_info(n) for n in evip.list_datasets()}).T
+info[["n", "first_date", "last_date", "description"]]
 """),
     code("""
 danish = evip.load_dataset("danish")
@@ -163,7 +166,7 @@ danish.head()
 
 | task | functions |
 |---|---|
-| look at the tail | `emplot`, `meplot` (mean excess), `qplot` (QQ against exponential/GPD), `hill`, `records` |
+| look at the tail | `emplot`, `meplot` (mean excess), `qplot` (QQ plot), `hill`, `records` |
 | choose a threshold | `findthresh`, `meplot`, `hill`, `shape`, `quant` |
 | peaks over thresholds | `gpd` (ML or PWM), `riskmeasures`, `gpd_q`, `gpd_sfall` |
 | block maxima | `gev`, `gumbel`, `block_maxima`, `rlevel_gev` |
@@ -700,7 +703,8 @@ losses of each share) and links them with the **logistic dependence
 model**: after transforming each margin to a standard (unit Fréchet) scale,
 the joint distribution above the thresholds is
 
-$$F(x, y) \\approx 1 - V(z_1, z_2), \\qquad V(z_1, z_2) = \\left(z_1^{-1/\\alpha} + z_2^{-1/\\alpha}\\right)^{\\alpha},$$
+$$F(x, y) \\approx 1 - V(z_1, z_2), \\qquad
+V(z_1, z_2) = \\left(z_1^{-1/\\alpha} + z_2^{-1/\\alpha}\\right)^{\\alpha},$$
 
 with one dependence parameter $0 < \\alpha \\le 1$: $\\alpha = 1$ is
 independence, $\\alpha \\to 0$ complete dependence. Observations below a
@@ -874,9 +878,9 @@ m_evip, _ = evip.block_maxima(-bmw.loc["1973"], "month")
 m_evir, _ = evip.block_maxima(-bmw.loc["1973"], "month", legacy=True)
 import calendar
 labels = sorted(f"73 {m}" for m in range(12))   # evir's keys, in text order
+months = [calendar.month_abbr[int(k.split()[1]) + 1] for k in labels]
 pd.DataFrame({"evip: month": calendar.month_abbr[1:], "evip: maximum": m_evip,
-              "evir: key": labels, "evir: month": [calendar.month_abbr[int(k.split()[1]) + 1] for k in labels],
-              "evir: maximum": m_evir}).round(4)
+              "evir: key": labels, "evir: month": months, "evir: maximum": m_evir}).round(4)
 """),
     md("""
 ## Hill quantiles (B12)

@@ -73,13 +73,17 @@ def test_all_plots_draw(fits):
 
 
 def test_bad_arguments(fits):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="which must be 'excess', .* got 'nonsense'"):
         fits["gpd"].plot("nonsense")
+    with pytest.raises(ValueError, match="optlog must be"):
+        P.tailplot(fits["gpd"], optlog="q")
+    with pytest.raises(ValueError, match="alog must be"):
+        P.plot_emplot(fits["gpd"].data, alog="z")  # R: invalid "log=z" specification
     with pytest.raises(ValueError, match="extend"):
         P.tailplot(fits["gpd"], extend=1.0)
     with pytest.raises(ValueError, match="Double log"):
         P.plot_gpd(fits["gpd"], "excess", optlog="xy")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="got 'acf'"):
         fits["pot"].plot("acf")
 
 
@@ -107,7 +111,7 @@ def test_gpd_q_overlay(fits):
     ax, res = P.plot_gpd_q(fit, 0.999)
     ref = gpd_q(fit, 0.999)
     assert (res.lower, res.estimate, res.upper) == (ref.lower, ref.estimate, ref.upper)
-    vx = sorted(l.get_xdata()[0] for l in ax.get_lines()[2:5])
+    vx = sorted(line.get_xdata()[0] for line in ax.get_lines()[2:5])
     assert vx == [res.lower, res.estimate, res.upper]
     prof, lmax = res.profile, res.max_loglik
     inside = prof[prof["loglik"] >= lmax - 3.841458820694124 / 2]["x"]
@@ -197,6 +201,7 @@ def test_bivariate_grid_matches_interpret(fits):
 def test_acf_plot_band():
     x = np.random.default_rng(0).standard_normal(400)
     ax = P.plot_acf(x, 10)
-    bands = sorted(l.get_ydata()[0] for l in ax.get_lines() if l.get_linestyle() == "--")
+    bands = sorted(line.get_ydata()[0] for line in ax.get_lines()
+                   if line.get_linestyle() == "--")
     assert bands == pytest.approx([-1.959963984540054 / 20, 1.959963984540054 / 20])
     assert math.isclose(ax.collections[0].get_segments()[0][1][1], 1.0)

@@ -324,7 +324,7 @@ def acf(x, lag_max: int | None = None) -> np.ndarray:
     if n == 1:
         return np.ones(1)
     if lag_max is None:
-        lag_max = int(math.floor(10 * math.log10(n)))
+        lag_max = math.floor(10 * math.log10(n))
     lag_max = int(min(lag_max, n - 1))
     d = x - float(seq_sum(x, LDOUBLE) / n)  # colMeans
     c = np.array([seq_sum(d[k:] * d[: n - k]) / n for k in range(lag_max + 1)])

@@ -9,7 +9,7 @@ import evip
 
 
 def test_package_pot_is_the_function():
-    import evip.plot  # noqa: F401  (importing submodules must not rebind it)
+    import evip.plot  # importing a submodule must not rebind evip.pot
     assert callable(evip.pot) and evip.pot.__module__ == "evip.potpp"
 
 
