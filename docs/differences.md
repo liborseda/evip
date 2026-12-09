@@ -383,7 +383,8 @@ profile grid point near the maximum (R: `spline` finds "zero non-NA
 points"); a Wald interval whose variance estimate is negative or NaN (evir
 divides by the threshold, so a threshold of 0 usually gives NaN). By default
 an interval raises `ValueError` if the profile likelihood at the estimate is
-already below the cut-off, which means the fit is not at its maximum.
+already below the cut-off, which means the fit is not at its maximum, and
+warns if the optimiser hit its iteration limit at any profile point.
 
 ### Other API differences (no numerical change)
 

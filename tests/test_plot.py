@@ -11,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from evip import (  # noqa: E402
+    findthresh,
     gev,
     gpd,
     gpd_q,
@@ -164,6 +165,17 @@ def test_sweeps_draw_their_numbers():
     ax = P.plot_records(DANISH)
     for i, col in enumerate(("number", "expected", "upper", "lower")):
         np.testing.assert_array_equal(_line(ax, i), r[["trial", col]].to_numpy(float))
+
+
+def test_threshold_axis_follows_a_zoom():
+    ax = P.plot_hill(DANISH, option="xi", end=500)
+    top = ax.child_axes[0]
+    ax.set_xlim(100, 200)
+    ax.figure.canvas.draw()
+    ticks = top.get_xticks()
+    assert np.count_nonzero((ticks >= 100) & (ticks <= 200)) >= 3
+    label = top.xaxis.get_major_formatter()(150, 0)  # the threshold at k = 150
+    assert label == f"{findthresh(DANISH, 150):.3g}"
 
 
 def test_degenerate_sweeps():

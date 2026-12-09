@@ -918,7 +918,8 @@ def build(names):
         nb.metadata["language_info"] = {"name": "python"}
         NotebookClient(nb, timeout=600, kernel_name="python3",
                        resources={"metadata": {"path": str(OUT)}}).execute()
-        for c in nb.cells:  # stable files: drop execution timing metadata
+        for i, c in enumerate(nb.cells):  # stable files: fixed ids, no timings
+            c.id = f"cell-{i:02d}"
             c.metadata.pop("execution", None)
         nbformat.write(nb, OUT / f"{name}.ipynb")
         print("built", name)

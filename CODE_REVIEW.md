@@ -35,15 +35,75 @@ elsewhere:
 - Line numbers refer to `f601ebe` and will drift; `pot.py` has since been renamed
   `tails.py` (P2-1).
 
-## Status (updated 2026-12-08)
+## Status (updated 2026-12-09)
 
 **Fixed:** P1-1 (`1b2e588`), P1-2 (`b797650`), P1-3 (`ccf470f`), P1-4
 (`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`); in round 2 (below:
 `4083945`, `37e4611`, `78b00b1` and the docs/tests commit after them) P2-3,
-P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15, and parts of
-P2-4 and P2-7. Each fixed item starts with a note on what was done.
-**Open:** P2-4 (non-converged profile points), P2-5, P2-7 (warning filters,
-fixture skips, long double), P2-8 to P2-10, P3-10 to P3-12, P3-14, P3-16.
+P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15; in round 3
+(below) P2-4, P2-7, P3-10, P3-16, and parts of P2-8 to P2-10. Each fixed item
+starts with a note on what was done.
+**Open:** P2-5, P2-8 (CI), P2-9, P2-10 (`py.typed`, classifiers, sdist,
+`NOTICE`), P3-12. P3-11 and P3-14 are kept on purpose (notes there).
+
+## Round 3: correctness (2026-12-09)
+
+Asked for: a new pass over every file, every choice questioned, as many bugs
+caught as possible. Checked after every step: the golden dump of round 2
+(results changed only where intended, listed below), the full suite, and at
+the end: the R generator re-run (all 11 fixtures byte-identical), the suite
+on Python 3.10 with the declared minimum versions (numpy 1.24.0, scipy 1.10.0,
+pandas 2.0.0, matplotlib 3.7.0, pytest 7.0.0: 188 passed, the bit-exact tests
+included), and a fuzz of every public function and plot with empty, tiny,
+NaN, infinite and mistyped arguments. Commits `3288f7b` to `7563d93` and the
+wrap-up after them.
+
+Bugs fixed:
+
+- **B19** `pot`: the start values divided by a zero shape estimate.
+- **B20**: fits optimised in absolute units, so results depended on the
+  location and units of the data. Parameters are now scaled to their natural
+  unit, Hessian steps and profile tolerances are relative.
+- **B21** `interpret_gpdbiv`, `plot_gpdbiv`: powers underflowed for small α
+  (evir: P(X > x | Y > y) = 2.59 at α = 0.005); now on the log scale.
+- Default fits crashed (`TypeError`) when `control` held `maxit` or `reltol`.
+- `rlevel_gev(legacy=True)` divided by ξ = 0; `gpd_q`/`gpd_sfall` at
+  `p <= p_less_thresh` said "fit not at its maximum" instead of the cause.
+- Plots: the profile overlay was twice as deep as evir's; `auto_scale=False`
+  ignored; `plot_records` lacked evir's band; the threshold axis froze after a
+  zoom (P3-10); one-point sweeps warned; an empty `exindex` sweep crashed.
+- Bad input: `records([])` raised `IndexError`; `hill` with fewer than 2
+  positive values failed inside `findthresh`, and with fewer than `start`
+  gave NaN rows (B5); an invalid `alog`/`optlog` was ignored (R: an error);
+  `riskmeasures` on a GEV fit raised `AttributeError`; numpy warnings leaked
+  from `acf` of a constant series and the distributions at scale 0.
+- Profile points where the optimiser hit its limit were used silently (P2-4);
+  `profile_ci` now warns. No real-data case triggers it.
+
+R exactness: `legacy=True` now matches R bit for bit, not to about 1e-12: R's
+long-double `sum`/`mean`/`var`/`cumsum`, R's `^` (`x * x` for 2), libm
+`exp`/`log` where numpy's vectorised versions differ in the last bit, and
+evir's literal scalar formulas for the legacy distributions. Standard errors
+(LAPACK) and Wald bounds (scipy's `norm.ppf` against R's `qnorm`) agree to
+1e-14; see the top of `docs/differences.md`.
+
+Cleanup: one warning path (`_validate.warn` names the caller's line; no
+hand-counted `stacklevel`), one choice check (`check_choice`, ten call
+sites, messages name the bad value), one parameter table for the four
+`summary()` methods, `residuals()` on the GPD and GEV fits (the plots no longer
+recompute them), one profile-curve helper in `plot`, an explicit ruff rule set
+(the tree is clean), the version read from `evip.__version__`, the scripts
+tidied, notebook builds reproducible (fixed cell ids; a rebuild changes only
+real outputs).
+
+Tests: warnings fail the suite; legacy comparisons are exact; a missing
+fixture is an error; every `pytest.raises` has a `match`; 110 test functions
+became 137 (192 collected). Check of the check: summing a legacy likelihood
+in double instead of long double passed the old 1e-9 to 1e-12 tolerances and
+now fails.
+
+Size: `src/evip` grew from 3,282 to 3,481 lines (the R-exact arithmetic,
+validation and the fixes); `plot.py` shrank from 575 to 553.
 
 ## Round 2: pruning (2026-12-08)
 
@@ -247,9 +307,9 @@ error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
 
 ### P2-4 Optimiser plumbing is written twice (read, M)
 
-> **Mostly fixed in `4083945`:** one restart loop (`nmmin_restarted`), one
-> gradient (`fmingr`). Still open: profile points that hit `maxit` are not
-> counted or reported.
+> **Fixed:** one restart loop (`nmmin_restarted`), one gradient (`fmingr`)
+> in `4083945`; in round 3 `Profile` counts points that hit `maxit` and
+> `profile_ci` warns about them.
 
 - Restart loops: `minimize_nll` (`_optim.py:175`: up to 5 restarts, reltol 1e-13)
   and `Profile.__call__` (`_profile.py:75-119`: 3 restarts, reltol 1e-12,
@@ -262,6 +322,10 @@ error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
   endpoints are read from those points. Count non-converged points and warn.
 
 ### P2-5 Ill-conditioned Hessians are accepted without comment (verified, S)
+
+> **Open.** The case quoted (3 block maxima) is now rejected (P1-4). A
+> condition-number test needs the Hessian scaled to the parameters' units
+> first (B20), or legitimate fits in small units would warn.
 
 `invert_hessian` (`_optim.py:199`) reacts only to an exactly singular matrix.
 An ill-conditioned one inverts "successfully" and yields huge SEs (the 3-block
@@ -290,9 +354,10 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 
 ### P2-7 Test hygiene (verified unless marked, S to M)
 
-> **Partly fixed:** `test_phase4.py` renamed (round 2), the unused `request`
-> argument removed, error paths tested (P1-4). The blanket warning filters,
-> skipped fixtures and the long-double dependence remain.
+> **Fixed:** `test_phase4.py` renamed (round 2), the unused `request`
+> argument removed, error paths tested (P1-4); in round 3 warnings fail the
+> suite, a missing fixture is an error, and the x86-64 requirement of the
+> bit-exact tests is documented (README, `CLAUDE.md`).
 
 - Blanket `filterwarnings("ignore::RuntimeWarning", "ignore::UserWarning")` as
   `pytestmark` in `test_bvpot.py:13`, `test_fits.py:23`, `test_phase4.py:15`,
@@ -315,12 +380,20 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 
 ### P2-8 No CI; declared minimum versions are untested (verified, S)
 
+> **Partly done in round 3:** the suite passes on Python 3.10 with the
+> declared minimums (numpy 1.24.0, scipy 1.10.0, pandas 2.0.0, matplotlib
+> 3.7.0, pytest 7.0.0), run by hand. There is still no CI.
+
 There is no `.github/`. `pyproject.toml` declares Python 3.10, numpy 1.24,
 scipy 1.10, pandas 2.0, matplotlib 3.7, but only Python 3.13 with current
 packages ever runs. Add a GitHub Actions matrix (3.10 and 3.13; lowest-direct
 and latest), running `pytest -W error`, `ruff check` and a wheel build.
 
 ### P2-9 Notebooks: repo growth and number drift (read, S to L)
+
+> **Partly done in round 3:** builds are reproducible (fixed cell ids), so a
+> rebuild only changes the outputs that changed; the quoted numbers were
+> re-checked.
 
 `notebooks/` is 1.5 MB, mostly embedded PNG outputs, regenerated wholesale by
 `scripts/build_notebooks.py` (925 lines, the largest Python file in the repo,
@@ -332,6 +405,10 @@ fill quoted numbers from computed values instead of typing them (**L**), commit
 executed outputs only at releases (**S**).
 
 ### P2-10 Packaging polish (verified, S)
+
+> **Partly done in round 3:** `[tool.ruff]`, `[project.urls]`, the version
+> read from `evip.__version__`, ruff in the `dev` extra (`rdata` stays there,
+> commented). Open: `py.typed`, classifiers, sdist rules, `NOTICE`.
 
 The wheel is fine: 26 files, 916 KiB, CSVs, `manifest.json` and the licence
 included. Missing: `py.typed` (the code is annotated), `[project.urls]`,
@@ -347,7 +424,9 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 
 > **Fixed in round 2:** 1 (`n` is required), 2, 3, 4, 5, 6 (`riskmeasures`
 > uses `_g`; with `p` checked to be in (0, 1) nothing warns), 7, 8, 9
-> (`bmax.RL_KEEP_CONF`), 13, 15. Open: 10, 11, 12, 14, 16.
+> (`bmax.RL_KEEP_CONF`), 13, 15. **Round 3:** 10 and 16 fixed; 11 kept (R's
+> `end:start` runs either way, and evir plots it so); 14 kept (the closures are
+> called at once; B023 is ignored in the ruff config with that reason). Open: 12.
 
 1. `_rcompat.spline` default `n` (`_rcompat.py:199-204`): verified against
    R 4.3.3, which evaluates `3 * length(x)` *after* collapsing ties (6 x values
@@ -417,19 +496,17 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 
 ## Suggested order of work
 
-1. ~~P1-1 to P1-4 with their tests~~ done.
-2. ~~P2-1, the module rename~~ done.
-3. P2-6 text sweep and P3 items 1 to 4 (one cleanup change, S).
-4. P2-7 strict warnings and fixtures, then P2-8 CI (S to M).
-5. ~~P2-2~~ done; P2-3 and P2-4 de-duplication (M), once the tests are strict.
-6. P2-9 and P2-10, notebooks and packaging (S to L).
+1. ~~P1-1 to P1-4, P2-1 to P2-4, P2-6, P2-7, most of P3~~ done.
+2. P2-8: CI running the suite, ruff and a wheel build on Python 3.10 with the
+   minimum versions and on the latest (S).
+3. P2-5: a conditioning check on the unit-scaled Hessian (S).
+4. P2-10 rest and P3-12: `py.typed` with a type checker in CI (S to M).
 
 ## Not covered
 
-No tests on Windows, macOS or ARM; no run with the declared minimum
-dependency versions; `scripts/build_notebooks.py` and the notebooks were not
-re-read line by line or re-executed in this pass; no type checker was run;
-`tests/reference/generate_reference.R` was not audited.
+No tests on Windows, macOS or ARM (the bit-exact legacy tests need x86-64);
+no type checker was run. (Round 3 ran the declared minimum versions,
+re-executed the notebooks and re-ran the R generator.)
 
 ---
 
