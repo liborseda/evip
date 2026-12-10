@@ -35,17 +35,49 @@ elsewhere:
 - Line numbers refer to `f601ebe` and will drift; `pot.py` has since been renamed
   `tails.py` (P2-1).
 
-## Status (updated 2026-12-09)
+## Status (updated 2026-12-10)
 
 **Fixed:** P1-1 (`1b2e588`), P1-2 (`b797650`), P1-3 (`ccf470f`), P1-4
 (`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`); in round 2 (below:
 `4083945`, `37e4611`, `78b00b1` and the docs/tests commit after them) P2-3,
 P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15; in round 3
-(below) P2-4, P2-7, P3-10, P3-16, and parts of P2-8 to P2-10. Each fixed item
-starts with a note on what was done.
-**Open:** P2-5, P2-9, P2-10 (`py.typed`, classifiers, sdist, `NOTICE`),
-P3-12. P3-11 and P3-14 are kept on purpose (notes there). P2-8 (CI) was added
-on 2026-12-10.
+(below) P2-4, P2-7, P3-10, P3-16, and parts of P2-8 to P2-10; on 2026-12-10
+P2-8 (CI) and, in round 4 (below), P2-5, P2-9, P2-10 and P3-12. Each fixed
+item starts with a note on what was done.
+**Open:** none. P3-11 and P3-14 are kept on purpose (notes there). The version
+number (P2-6) is for the first release.
+
+## Round 4: the remaining items (2026-12-10)
+
+- **P2-5, measured first.** Scaled by its own diagonal (unit-free, so data in
+  small units cannot trip it), the Hessian of every realistic fit has a
+  condition number below 1e3, the worst seen 1e6 (a point-process fit to 8
+  exceedances, already under `SmallSampleWarning`); standard errors move by
+  less than 1e-3 when the finite-difference step changes 16-fold. A
+  conditioning warning would never fire, so none was added. The measurements
+  found the real silent problem instead: for ξ < −0.5 the MLE is not regular
+  and its standard errors are invalid. `gev`, `gpd` (ML) and `pot` now warn
+  there (B22; default mode, not in sweeps).
+- **P2-10 and P3-12.** `py.typed`; every public function returns an annotated
+  type except the d/p/q distribution functions (scalar in, scalar out, like
+  numpy's); mypy (`check_untyped_defs`, Python 3.10, pandas and scipy stubs)
+  is clean and runs in CI. Fixed on the way: `summary_table` takes the two
+  Series (output byte-identical), thresholds are always `float`,
+  `minimize_nll` returns a NaN matrix rather than None without a Hessian.
+  `NOTICE` (evir's authors, the R sources behind `_optim`/`_rcompat`), trove
+  classifiers, keywords; the sdist holds `src`, `tests` (with fixtures),
+  README, NOTICE and `docs/differences.md` (1.1 MB), and its tests pass from
+  the unpacked archive; `twine check` passes.
+- **P2-9.** Markdown cells quote results as `{{expr:format}}` fields that the
+  build evaluates in the kernel (58 fields; a failing field stops the build,
+  and CI builds the notebooks on every run). The first build caught one
+  drifted number (BMW extremal index 0.65, now 0.66) and a stale bug range.
+  Executed outputs stay in git, so GitHub shows them; builds are
+  reproducible, so a rebuild only adds what changed.
+
+Checks: golden results identical (85 groups), summaries byte-identical, all
+plots in the notebooks unchanged, 193 tests on Python 3.10 (minimum
+versions) and 3.15 (latest) in CI.
 
 ## Round 3: correctness (2026-12-09)
 
@@ -324,9 +356,10 @@ error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
 
 ### P2-5 Ill-conditioned Hessians are accepted without comment (verified, S)
 
-> **Open.** The case quoted (3 block maxima) is now rejected (P1-4). A
-> condition-number test needs the Hessian scaled to the parameters' units
-> first (B20), or legitimate fits in small units would warn.
+> **Closed in round 4, by measurement:** no realistic fit has an
+> ill-conditioned (diagonally scaled) Hessian, so no check was added; the
+> silent problem the measurements found, ξ < −0.5, now warns (B22). The case
+> quoted (3 block maxima) is rejected since P1-4.
 
 `invert_hessian` (`_optim.py:199`) reacts only to an exactly singular matrix.
 An ill-conditioned one inverts "successfully" and yields huge SEs (the 3-block
@@ -394,9 +427,9 @@ and latest), running `pytest -W error`, `ruff check` and a wheel build.
 
 ### P2-9 Notebooks: repo growth and number drift (read, S to L)
 
-> **Partly done in round 3:** builds are reproducible (fixed cell ids), so a
-> rebuild only changes the outputs that changed; the quoted numbers were
-> re-checked.
+> **Fixed:** builds are reproducible (fixed cell ids, round 3); CI executes
+> the notebooks; quoted numbers are computed fields (round 4). Outputs stay
+> committed.
 
 `notebooks/` is 1.5 MB, mostly embedded PNG outputs, regenerated wholesale by
 `scripts/build_notebooks.py` (925 lines, the largest Python file in the repo,
@@ -409,9 +442,9 @@ executed outputs only at releases (**S**).
 
 ### P2-10 Packaging polish (verified, S)
 
-> **Partly done in round 3:** `[tool.ruff]`, `[project.urls]`, the version
-> read from `evip.__version__`, ruff in the `dev` extra (`rdata` stays there,
-> commented). Open: `py.typed`, classifiers, sdist rules, `NOTICE`.
+> **Fixed:** `[tool.ruff]`, `[project.urls]`, the version read from
+> `evip.__version__`, ruff in the `dev` extra (round 3); `py.typed`,
+> classifiers, sdist rules, `NOTICE` (round 4).
 
 The wheel is fine: 26 files, 916 KiB, CSVs, `manifest.json` and the licence
 included. Missing: `py.typed` (the code is annotated), `[project.urls]`,
@@ -429,7 +462,8 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 > uses `_g`; with `p` checked to be in (0, 1) nothing warns), 7, 8, 9
 > (`bmax.RL_KEEP_CONF`), 13, 15. **Round 3:** 10 and 16 fixed; 11 kept (R's
 > `end:start` runs either way, and evir plots it so); 14 kept (the closures are
-> called at once; B023 is ignored in the ruff config with that reason). Open: 12.
+> called at once; B023 is ignored in the ruff config with that reason). 12 fixed
+> in round 4 (return annotations, mypy in CI).
 
 1. `_rcompat.spline` default `n` (`_rcompat.py:199-204`): verified against
    R 4.3.3, which evaluates `3 * length(x)` *after* collapsing ties (6 x values
@@ -501,13 +535,11 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 
 1. ~~P1-1 to P1-4, P2-1 to P2-4, P2-6, P2-7, most of P3~~ done.
 2. ~~P2-8, CI~~ done.
-3. P2-5: a conditioning check on the unit-scaled Hessian (S).
-4. P2-10 rest and P3-12: `py.typed` with a type checker in CI (S to M).
+3. ~~P2-5, P2-9, P2-10, P3-12~~ done (round 4).
 
 ## Not covered
 
-No tests on Windows, macOS or ARM (the bit-exact legacy tests need x86-64);
-no type checker was run. (Round 3 ran the declared minimum versions,
+No tests on Windows, macOS or ARM (the bit-exact legacy tests need x86-64). (Round 3 ran the declared minimum versions,
 re-executed the notebooks and re-ran the R generator.)
 
 ---
