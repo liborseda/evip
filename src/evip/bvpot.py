@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -36,6 +37,10 @@ from ._optim import (
 from ._rcompat import r_log, r_pow, r_sum
 from ._validate import check_choice, warn
 from .tails import GPDFit, gpd
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 __all__ = ["GPDBivFit", "gpdbiv", "interpret_gpdbiv"]
 
@@ -69,7 +74,7 @@ class GPDBivFit(ConvergenceMixin):
     dependence: str = "logistic"
     legacy: bool = False
 
-    def dep_func(self, x, y, alpha=None):
+    def dep_func(self, x, y, alpha=None) -> np.ndarray:
         """The logistic exponent measure ``V(x, y)`` (evir ``dep.func``)."""
         with np.errstate(divide="ignore", invalid="ignore"):
             return _v(np.log(x), np.log(y), self.alpha if alpha is None else alpha)
@@ -77,21 +82,20 @@ class GPDBivFit(ConvergenceMixin):
     def summary(self) -> str:
         how = ("joint (global) fit" if self.global_fit
                else "dependence fitted with margins fixed at their GPD fits")
+        ests, ses = (pd.concat([pd.Series({"alpha": a}), m1.add_suffix("1"), m2.add_suffix("2")])
+                     for a, m1, m2 in ((self.alpha, self.par_ests1, self.par_ests2),
+                                       (self.alpha_se, self.par_ses1, self.par_ses2)))
         lines = [f"Bivariate GPD, logistic dependence; {how}",
                  *(f"margin {i}: threshold {u:g}, {ne} exceedances (rate {lam:.6g})"
                    for i, u, ne, lam in ((1, self.u1, self.ne1, self.lambda1),
                                          (2, self.u2, self.ne2, self.lambda2))),
                  f"joint exceedances: {int(np.sum(self.delta1))} of {self.n} observations",
-                 *summary_table([("alpha", self.alpha, self.alpha_se),
-                                 *((k + i, v, s[k]) for i, e, s in
-                                   (("1", self.par_ests1, self.par_ses1),
-                                    ("2", self.par_ests2, self.par_ses2))
-                                   for k, v in e.items())]),
+                 *summary_table(ests, ses),
                  (f"neg. log-likelihood {self.nllh_final:.6f}; "
                   f"convergence code {self.convergence}")]
         return "\n".join(lines)
 
-    def plot(self, which: str = "survival", **kwargs):
+    def plot(self, which: str = "survival", **kwargs) -> Figure | Axes:
         """Draw a diagnostic plot ("data", "joint", "survival", "tail1" or
         "tail2"); needs matplotlib. See :func:`evip.plot.plot_gpdbiv`."""
         from .plot import plot_gpdbiv
@@ -288,8 +292,12 @@ def gpdbiv(data1, data2, u1: float | None = None, u2: float | None = None,
     if method is None and global_fit:  # warns itself if it does not converge
         res, _ = minimize_nll(fn, start, legacy=False, control=control, hessian=False, scale=scale)
     else:
-        optimiser = {"BFGS": vmmin, "Nelder-Mead": nmmin}.get(method)
-        res = optimiser(fn, start, **(control or {})) if optimiser else _brent_alpha(fn)
+        if method is None:
+            res = _brent_alpha(fn)
+        elif method == "BFGS":
+            res = vmmin(fn, start, **(control or {}))
+        else:
+            res = nmmin(fn, start, **(control or {}))
         if res.convergence:
             warn("optimization may not have succeeded", RuntimeWarning)
     par = res.par

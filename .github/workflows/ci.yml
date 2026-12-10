@@ -40,5 +40,7 @@ jobs:
       - if: matrix.deps == 'latest'
         run: ruff check src tests scripts
       - if: matrix.deps == 'latest'
+        run: mypy
+      - if: matrix.deps == 'latest'
         name: Execute the guide notebooks
         run: python scripts/build_notebooks.py

@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 import warnings
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -29,6 +30,9 @@ from ._validate import (
     warn_small,
 )
 from .utils import findthresh
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 __all__ = ["GPDFit", "gpd", "riskmeasures", "shape", "quant", "gpd_q", "gpd_sfall"]
 
@@ -55,7 +59,7 @@ class GPDFit(ConvergenceMixin):
         lines = [(f"GPD fit ({self.method}, {self.information} information): "
                   f"{self.n_exceed} exceedances of threshold {self.threshold:g} "
                   f"out of {self.n} observations"),
-                 *summary_table((k, v, self.par_ses[k]) for k, v in self.par_ests.items())]
+                 *summary_table(self.par_ests, self.par_ses)]
         if self.method == "ml":
             lines.append(f"neg. log-likelihood {self.nllh_final:.6f}; "
                          f"convergence code {self.convergence}")
@@ -65,7 +69,7 @@ class GPDFit(ConvergenceMixin):
         """``log(1 + xi (x - u) / beta) / xi`` of the exceedances: Exp(1) if the GPD fits."""
         return _gpd_residuals(self.data, self.threshold, self.par_ests)
 
-    def plot(self, which: str = "tail", **kwargs):
+    def plot(self, which: str = "tail", **kwargs) -> Axes:
         """Draw a diagnostic plot ("excess", "tail", "residuals" or "qq"); needs matplotlib.
         See :func:`evip.plot.plot_gpd`."""
         from .plot import plot_gpd
@@ -125,9 +129,7 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
         raise ValueError("Enter EITHER a threshold or the number of upper extremes")
     x = finite_values(data, "data")
     n = x.size
-    if nextremes is not None:
-        threshold = findthresh(x, nextremes)
-    threshold = float(threshold)
+    threshold = float(findthresh(x, nextremes) if threshold is None else threshold)
     exceedances = x[x > threshold]
     excess = exceedances - threshold
     nu = excess.size

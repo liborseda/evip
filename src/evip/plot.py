@@ -15,16 +15,21 @@ from __future__ import annotations
 
 import math
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy import stats
 
-from ._profile import chi2_cut
+from ._profile import CIResult, chi2_cut
 from ._rcompat import acf as _acf
 from ._rcompat import lowess, ppoints, spline
 from ._validate import check_choice
 from .bvpot import _joint, _tail_prob
 from .distributions import pgpd, qgpd
+
+if TYPE_CHECKING:  # matplotlib itself is imported on first use
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 __all__ = [
     "plot_emplot", "plot_meplot", "plot_qplot", "plot_hill", "plot_records", "plot_exindex",
@@ -102,7 +107,7 @@ def _sweep_plot(ax, k, est, band, thresholds, *, reverse, auto_scale, labels, xl
 
 
 # ------------------------------------------------------------------------ EDA
-def plot_emplot(data, alog: str = "x", labels: bool = True, ax=None):
+def plot_emplot(data, alog: str = "x", labels: bool = True, ax=None) -> Axes:
     """Empirical survival function ``1 − F(x)`` (evir ``emplot``); ``alog``
     is ``"x"``, ``"y"``, ``"xy"`` or ``""``."""
     from .eda import emplot
@@ -122,7 +127,7 @@ def plot_emplot(data, alog: str = "x", labels: bool = True, ax=None):
     return ax
 
 
-def plot_meplot(data, omit: int = 3, labels: bool = True, *, legacy: bool = False, ax=None):
+def plot_meplot(data, omit: int = 3, labels: bool = True, *, legacy: bool = False, ax=None) -> Axes:
     """Sample mean excess function (evir ``meplot``)."""
     from .eda import meplot
     d = meplot(data, omit=omit, legacy=legacy)
@@ -136,7 +141,7 @@ def plot_meplot(data, omit: int = 3, labels: bool = True, *, legacy: bool = Fals
 
 def plot_qplot(data, xi: float = 0.0, trim: float | None = None,
                threshold: float | None = None, line: bool = True, labels: bool = True, *,
-               legacy: bool = False, ax=None):
+               legacy: bool = False, ax=None) -> Axes:
     """Exponential (``xi = 0``) or GPD QQ-plot with evir's least-squares line."""
     from .eda import qplot
     q = qplot(data, xi=xi, trim=trim, threshold=threshold, legacy=legacy)
@@ -152,7 +157,8 @@ def plot_qplot(data, xi: float = 0.0, trim: float | None = None,
 
 def plot_hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
               reverse: bool = False, p: float | None = None, ci: float = 0.95,
-              auto_scale: bool = True, labels: bool = True, *, legacy: bool = False, ax=None):
+              auto_scale: bool = True, labels: bool = True, *, legacy: bool = False,
+              ax=None) -> Axes:
     """Hill plot (evir ``hill``): estimate against the number of order
     statistics k, with the threshold on the top axis."""
     from .eda import hill
@@ -168,7 +174,7 @@ def plot_hill(data, option: str = "alpha", start: int = 15, end: int | None = No
 
 def plot_shape(data, models: int = 30, start: int = 15, end: int = 500, reverse: bool = True,
                ci: float = 0.95, auto_scale: bool = True, labels: bool = True, *,
-               legacy: bool = False, ax=None):
+               legacy: bool = False, ax=None) -> Axes:
     """GPD shape estimate against the number of exceedances (evir ``shape``)."""
     from .tails import shape
     d = shape(data, models=models, start=start, end=end, ci=ci, legacy=legacy)
@@ -180,7 +186,7 @@ def plot_shape(data, models: int = 30, start: int = 15, end: int = 500, reverse:
 
 def plot_quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: int = 500,
                reverse: bool = True, ci: float = 0.95, auto_scale: bool = True,
-               labels: bool = True, *, legacy: bool = False, ax=None):
+               labels: bool = True, *, legacy: bool = False, ax=None) -> Axes:
     """GPD tail quantile against the number of exceedances (evir ``quant``)."""
     from .tails import quant
     d = quant(data, p=p, models=models, start=start, end=end, ci=ci, legacy=legacy)
@@ -192,7 +198,7 @@ def plot_quant(data, p: float = 0.99, models: int = 30, start: int = 15, end: in
 
 def plot_exindex(data, block, start: int = 5, end: int | None = None, reverse: bool = False,
                  auto_scale: bool = True, labels: bool = True, *, legacy: bool = False,
-                 ax=None):
+                 ax=None) -> Axes:
     """Extremal index estimates against K, the number of blocks with an
     exceedance (evir ``exindex``)."""
     from .eda import exindex
@@ -204,7 +210,7 @@ def plot_exindex(data, block, start: int = 5, end: int | None = None, reverse: b
                        ylabel=f"theta (block = {block})")
 
 
-def plot_records(data, conf_level: float = 0.95, labels: bool = True, ax=None):
+def plot_records(data, conf_level: float = 0.95, labels: bool = True, ax=None) -> Axes:
     """Record development against the expected number of records under iid
     sampling, with its normal band (evir ``records``)."""
     from .eda import records
@@ -221,7 +227,7 @@ def plot_records(data, conf_level: float = 0.95, labels: bool = True, ax=None):
     return ax
 
 
-def plot_acf(x, lag_max: int = 20, conf: float = 0.95, ax=None, title: str | None = None):
+def plot_acf(x, lag_max: int = 20, conf: float = 0.95, ax=None, title: str | None = None) -> Axes:
     """Autocorrelation bars with R's white-noise bands ``± z / sqrt(n)``."""
     a = _acf(x, lag_max)
     ax = _get_ax(ax)
@@ -268,7 +274,7 @@ def _spikes(ax, times, values, title=None):
         ax.set_title(title)
 
 
-def plot_decluster(series, run: float):
+def plot_decluster(series, run: float) -> Figure:
     """evir's ``decluster(picture = TRUE)``: the exceedances and their gaps
     before and after declustering (2 × 2 figure)."""
     from .utils import as_series, decluster, time_gaps, time_ordered
@@ -332,7 +338,7 @@ def _gpd_curve(fit, kind, optlog, extend, labels, ax):
 
 
 def tailplot(fit, optlog: str | None = None, extend: float = 1.5, labels: bool = True,
-             ax=None):
+             ax=None) -> Axes:
     """Tail of the underlying distribution, ``1 − F(x)`` on log–log axes,
     with the fitted GPD tail (evir ``tailplot``). Works for :func:`gpd` and
     :func:`pot` fits. The x axis runs from the threshold to ``extend`` times
@@ -342,7 +348,7 @@ def tailplot(fit, optlog: str | None = None, extend: float = 1.5, labels: bool =
 
 
 def plot_gpd(fit, which: str = "tail", optlog: str | None = None, extend: float = 1.5,
-             labels: bool = True, ax=None):
+             labels: bool = True, ax=None) -> Axes:
     """evir ``plot.gpd``. ``which``: ``"excess"`` (excess distribution
     ``Fu(x − u)``), ``"tail"`` (see :func:`tailplot`), ``"residuals"``
     (scatter with lowess) or ``"qq"`` (exponential QQ-plot of residuals)."""
@@ -392,7 +398,7 @@ def _profile_overlay(ax, res, label):
 
 def plot_gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
                like_num: int = 50, optlog: str | None = None, extend: float = 1.5, *,
-               legacy: bool = False, ax=None):
+               legacy: bool = False, ax=None) -> tuple[Axes, CIResult]:
     """Tail plot with the tail quantile (VaR) ``x_p`` and its confidence
     interval (evir: ``tailplot`` followed by ``gpd.q``). Returns
     ``(ax, CIResult)``."""
@@ -405,7 +411,7 @@ def plot_gpd_q(fit, p: float, ci_type: str = "likelihood", ci_p: float = 0.95,
 
 def plot_gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50,
                    optlog: str | None = None, extend: float = 1.5, *, legacy: bool = False,
-                   ax=None):
+                   ax=None) -> tuple[Axes, CIResult]:
     """Tail plot with the expected shortfall ``S_p`` and its profile-likelihood
     interval (evir: ``tailplot`` followed by ``gpd.sfall``). Returns
     ``(ax, CIResult)``."""
@@ -417,7 +423,7 @@ def plot_gpd_sfall(fit, p: float, ci_p: float = 0.95, like_num: int = 50,
 
 
 # ------------------------------------------------------------------ GEV fits
-def plot_gev(fit, which: str = "residuals", ax=None):
+def plot_gev(fit, which: str = "residuals", ax=None) -> Axes:
     """evir ``plot.gev``: the residuals (:meth:`GEVFit.residuals`, Exp(1) if
     the model fits) as a scatter with lowess (``"residuals"``) or an
     exponential QQ-plot (``"qq"``)."""
@@ -428,7 +434,7 @@ def plot_gev(fit, which: str = "residuals", ax=None):
 
 
 def plot_rlevel_gev(fit, k_blocks: int = 20, conf: float = 0.95, which: str = "profile", *,
-                    legacy: bool = False, ax=None):
+                    legacy: bool = False, ax=None) -> tuple[Axes, CIResult]:
     """Return level of a GEV fit with its profile-likelihood interval (evir
     ``rlevel.gev``). ``which="profile"``: the profile log-likelihood with the
     cut-off line and the estimate (evir's default); ``which="data"``: the
@@ -463,7 +469,7 @@ _POT_WHICH = ("points", "gaps", "gaps_qq", "gaps_acf", "residuals", "residuals_q
 
 
 def plot_pot(fit, which: str = "points", optlog: str | None = None, extend: float = 1.5,
-             ax=None):
+             ax=None) -> Axes:
     """evir ``plot.potd``. ``which``: ``"points"`` (the point process of
     exceedances), ``"gaps"``, ``"gaps_qq"``, ``"gaps_acf"`` (gaps between
     exceedances scaled by the intensity: Exp(1) and uncorrelated for a
@@ -519,7 +525,7 @@ def _biv_grid(fit, extend, legacy):
 
 
 def plot_gpdbiv(fit, which: str = "survival", extend: float = 1.1, n_contours: int = 15, *,
-                legacy: bool | None = None, ax=None):
+                legacy: bool | None = None, ax=None) -> Figure | Axes:
     """evir ``plot.gpdbiv``. ``which``: ``"data"`` (the exceedances of each
     margin, joint exceedances in red; returns a Figure), ``"joint"``
     (contours of the bivariate distribution function above the thresholds),

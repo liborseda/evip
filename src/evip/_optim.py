@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
+import pandas as pd
 
 from ._rcompat import fmingr, optimhess
 from ._validate import warn
@@ -38,11 +39,12 @@ class ConvergenceMixin:
         return None if self.convergence is None else self.convergence == 0
 
 
-def summary_table(rows) -> list[str]:
-    """The parameter table of the fits' ``summary()``, from ``(name, estimate,
-    std.err)`` rows."""
+def summary_table(ests: pd.Series, ses: pd.Series) -> list[str]:
+    """The parameter table of the fits' ``summary()``: each estimate with its
+    standard error (NaN where ``ses`` has none)."""
     return [f"{'':8s}{'estimate':>14s}{'std.err':>14s}",
-            *(f"{k:8s}{e:14.6g}{s:14.6g}" for k, e, s in rows)]
+            *(f"{k:8s}{e:14.6g}{s:14.6g}"
+              for k, e, s in zip(ests.index, ests, ses.reindex(ests.index)))]
 
 
 @np.errstate(all="ignore")  # objectives probe infeasible points, where R's arithmetic is silent
@@ -197,7 +199,7 @@ def nmmin_restarted(fn: Callable[[np.ndarray], float], par, restarts: int,
 
 def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
                  control: dict | None = None, hessian: bool = True,
-                 scale: Scale | None = None):
+                 scale: Scale | None = None) -> tuple[OptimResult, np.ndarray]:
     """evir's ``optim(start, fn, hessian = TRUE)``: returns ``(OptimResult, varcov)``.
 
     ``legacy=True`` runs R's Nelder–Mead once with R's defaults and R's Hessian
@@ -207,7 +209,7 @@ def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
     their units (B20): Nelder–Mead runs to ``reltol`` 1e-13 with restarts and
     infeasible points at inf, and the Hessian step is ``1e-4 * scale`` at the
     optimum (R's absolute 1e-3 ruins the standard errors of small parameters,
-    B15). ``control`` is ``optim(control = )``. ``varcov`` is None if not
+    B15). ``control`` is ``optim(control = )``. ``varcov`` is NaN if not
     ``hessian``.
     """
     try:
@@ -223,7 +225,7 @@ def minimize_nll(fn: Callable[[np.ndarray], float], start, *, legacy: bool,
     if res.convergence:
         warn("optimization may not have succeeded", RuntimeWarning)
     if not hessian:
-        return res, None
+        return res, np.full((res.par.size,) * 2, np.nan)
     ndeps = 1e-3 if legacy else 1e-4 * (1.0 if scale is None else np.asarray(scale(res.par), float))
     return res, inverse_hessian(fn, res.par, ndeps)
 
@@ -264,8 +266,8 @@ def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
         raise ValueError("initial value in 'vmmin' is not finite")
     fmin = f
     funcount = gradcount = 1
-    ndeps = np.full(n, float(ndeps))
-    g = fmingr(fn, b, ndeps)
+    steps = np.full(n, float(ndeps))
+    g = fmingr(fn, b, steps)
     it = 1
     ilast = gradcount
     B = np.zeros((n, n))
@@ -311,7 +313,7 @@ def vmmin(fn: Callable[[np.ndarray], float], par, *, abstol: float = -math.inf,
                 fmin = f
             if count < n:
                 fmin = f
-                g = fmingr(fn, b, ndeps)
+                g = fmingr(fn, b, steps)
                 gradcount += 1
                 it += 1
                 D1 = 0.0
