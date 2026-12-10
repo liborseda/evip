@@ -77,7 +77,9 @@ hand-written, so re-check them after changes that move results).
   against the built wheel on Python 3.10 with the minimum versions declared in
   `pyproject.toml` (keep the two in step) and on 3.15 with the latest, plus
   ruff and the notebooks. After pushing, check it: `gh run list -R
-  liborseda/evip -L 3` (the API works from cloud sessions).
+  liborseda/evip -L 3` (the API works from cloud sessions). The push that
+  added the workflow started no run; if a push shows none, start one with
+  `gh workflow run ci.yml -R liborseda/evip --ref main`.
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
