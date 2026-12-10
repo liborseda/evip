@@ -19,6 +19,7 @@ from ._validate import (
     check_count,
     finite_values,
     warn,
+    warn_irregular,
     warn_small,
 )
 from .utils import as_series, block_maxima
@@ -165,7 +166,8 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
 
     By default the optimum is found accurately, a short final block gives a
     warning, calendar blocks stay chronological and NaNs are ignored; at least
-    4 maxima are needed, with a :class:`~evip.SmallSampleWarning` below 15.
+    4 maxima are needed, with a :class:`~evip.SmallSampleWarning` below 15;
+    ξ < −0.5 warns that the standard errors are not valid (B22).
     ``legacy=True`` reproduces evir (``docs/differences.md``).
     """
     x, n_all = _maxima(data, block, "gev", legacy, warn_partial=not legacy)
@@ -174,6 +176,8 @@ def gev(data, block: int | str | None = None, *, legacy: bool = False,
     res, varcov = minimize_nll(lambda th: nll(th, x), [0.1, sigma0, r_mean(x) - _EULER * sigma0],
                                legacy=legacy, control=control,
                                scale=lambda th: (1, th[1], th[1]))
+    if not legacy:
+        warn_irregular(res.par[0])
     return _result(x, n_all, block, legacy, "gev", ["xi", "sigma", "mu"], res, varcov)
 
 

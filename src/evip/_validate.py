@@ -91,3 +91,11 @@ def warn_small(n: int, reliable: int, what: str) -> None:
         warn(f"only {n} {what}: the maximum-likelihood fit is unreliable below about "
              f"{reliable} and often degenerate (sigma near 0, no standard errors)",
              SmallSampleWarning)
+
+
+def warn_irregular(xi: float) -> None:
+    """Warn when ``xi < -0.5``, where the maximum-likelihood estimator is not
+    regular (Smith 1985): its standard errors are not valid (B22)."""
+    if xi < -0.5:
+        warn(f"xi = {xi:.3g} < -0.5: the maximum-likelihood estimator is not regular "
+             "there, so its standard errors are not valid")

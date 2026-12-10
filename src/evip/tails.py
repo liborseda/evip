@@ -25,6 +25,7 @@ from ._validate import (
     check_prob,
     finite_values,
     warn,
+    warn_irregular,
     warn_small,
 )
 from .utils import findthresh
@@ -114,7 +115,8 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
     ``optim(control = )``.
 
     NaNs are dropped; at least 3 exceedances are needed, with a
-    :class:`~evip.SmallSampleWarning` below 15. ``legacy=True`` reproduces
+    :class:`~evip.SmallSampleWarning` below 15; an ML fit with ξ < −0.5 warns
+    that the standard errors are not valid (B22). ``legacy=True`` reproduces
     evir's optimiser path and likelihood.
     """
     check_choice(method, ("ml", "pwm"), "method")
@@ -149,6 +151,8 @@ def gpd(data, threshold: float | None = None, nextremes: int | None = None,
                                    scale=lambda th: (1, th[1]))
         par = res.par
         convergence, nllh = res.convergence, res.value
+        if not legacy:
+            warn_irregular(par[0])
         if information == "expected":  # R's x^2 is x * x
             xi, beta = (float(v) for v in par)
             one = (1 + xi) * (1 + xi) / nu
@@ -279,6 +283,7 @@ def _sweep(data, models, start, end, legacy):
     nex = np.trunc(seq_length(min(end, x.size), start, models)).astype(int)
     with warnings.catch_warnings():  # sweeps go down to small k on purpose
         warnings.simplefilter("ignore", SmallSampleWarning)
+        warnings.filterwarnings("ignore", "xi = .* < -0.5")
         fits = [gpd(x, nextremes=int(k), information="expected", legacy=legacy) for k in nex]
     return x.size, nex, fits
 

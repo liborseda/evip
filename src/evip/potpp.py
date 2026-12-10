@@ -14,6 +14,7 @@ from ._validate import (
     MIN_EXCEEDANCES_POT,
     RELIABLE_EXCEEDANCES,
     check_count,
+    warn_irregular,
     warn_small,
 )
 from .tails import _gpd_residuals
@@ -124,7 +125,8 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     By default the optimum is found accurately (B11), ξ = 0 is the limiting
     likelihood, a numeric index keeps its units, an unsorted index is sorted
     (B18) and at least 4 exceedances are needed, with a
-    :class:`~evip.SmallSampleWarning` below 15. ``legacy=True`` reproduces
+    :class:`~evip.SmallSampleWarning` below 15; ξ < −0.5 warns that the
+    standard errors are not valid (B22). ``legacy=True`` reproduces
     evir's optimiser path and likelihood (``docs/differences.md``).
     """
     s = time_ordered(as_series(data), "data")
@@ -183,6 +185,8 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     res, varcov = minimize_nll(lambda th: nll(th, exc, threshold, span), start,
                                legacy=legacy, control=control, scale=lambda th: (1, th[1], th[1]))
     xi, sigma, mu = res.par
+    if not legacy:
+        warn_irregular(xi)
     beta = sigma + xi * (threshold - mu)
     return POTFit(n=n, period=period, data=exc_s, span=span, threshold=threshold,
                   p_less_thresh=p_less, n_exceed=n_exceed, run=run,

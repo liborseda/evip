@@ -254,6 +254,18 @@ on the same exceedances; evip's does, evir's is less than half of it. Fits
 with parameters well above 1e-3 (`danish`, `nidd`) change only in the 4th
 digit. `legacy=True` keeps R's step.
 
+### B22: standard errors when ξ < −0.5
+The maximum-likelihood estimator of the GEV and GPD is regular, with the
+usual normal limit and inverse-information variance, only for ξ > −0.5
+(Smith 1985, *Biometrika* 72, 67–90). For −1 < ξ < −0.5 that theory fails, and
+for ξ < −1 the likelihood is unbounded near the end point. evir reports standard
+errors there without comment. evip's `gev`, `gpd` (ML, observed or expected
+information) and `pot` warn when the estimate is below −0.5 (a `UserWarning`:
+`xi = … < -0.5: the maximum-likelihood estimator is not regular there, …`).
+PWM standard errors (valid for ξ < 0.5), the `shape` and `quant` sweeps and
+`legacy=True` do not warn. Bounded tails such as Beta(1, 1.5) data (ξ = −2/3)
+trigger it.
+
 ### `pot`
 * Fitted with the accurate optimiser (B11); ξ = 0 uses the limiting
   likelihood; points with `1 + xi (u - mu)/sigma <= 0` are infeasible (evir
