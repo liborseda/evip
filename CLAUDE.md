@@ -85,6 +85,20 @@ typed numbers).
   `gh workflow run ci.yml -R liborseda/evip --ref main`, then
   `gh run list -R liborseda/evip -L 3`.
 
+## Releasing
+- `.github/workflows/release.yml` builds, `twine check`s, tests the wheel and
+  publishes with PyPI trusted publishing (environments `testpypi`, `pypi`;
+  the user registered the publishers on PyPI and TestPyPI). The version lives
+  in `src/evip/__init__.py` (`__version__`); the user chose 0.0.1 for the
+  first release. PyPI only accepts a run on the tag `v<version>`; a version
+  can never be uploaded twice, so try TestPyPI first.
+- Steps: TestPyPI `gh workflow run release.yml -R liborseda/evip -f
+  repository=testpypi`, check `pip install -i https://test.pypi.org/simple/
+  --extra-index-url https://pypi.org/simple/ evip==<version>`; then, with the
+  user's go-ahead, tag `v<version>`, push the tag and run
+  `gh workflow run release.yml -R liborseda/evip --ref v<version> -f
+  repository=pypi` (a tag pushed from a cloud session starts no run itself).
+
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
   commit and push to `main` after every piece of work. The laptop
