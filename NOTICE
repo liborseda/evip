@@ -1,0 +1,13 @@
+evip is a Python port of the R package evir 1.7-4 (Extreme Values in R,
+https://CRAN.R-project.org/package=evir). Like evir, it is distributed under
+the GNU General Public License, version 2 or later (see LICENSE).
+
+evir's authors: Bernhard Pfaff (author and maintainer), Alexander McNeil
+(author of EVIS, the S-PLUS original), Alec Stephenson (R port of EVIS) and
+Eric Zivot (contributor).
+
+evip's functions follow evir's R code. The datasets in src/evip/data are
+converted from evir's data directory (src/evip/data/manifest.json gives each
+one's source). src/evip/_optim.py and src/evip/_rcompat.py translate parts of
+R's C sources (src/appl/optim.c, and splines.c and lowess.c of the stats
+package), copyright The R Core Team and contributors, GPL version 2 or later.
