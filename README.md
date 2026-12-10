@@ -1,5 +1,7 @@
 # evip
 
+[![CI](https://github.com/liborseda/evip/actions/workflows/ci.yml/badge.svg)](https://github.com/liborseda/evip/actions/workflows/ci.yml)
+
 A Python port of the R package **evir** (*Extreme Values in R*, v1.7-4).
 evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
 later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
@@ -96,6 +98,11 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 The legacy tests compare with R bit for bit, which needs x86-64 (the platform
 the fixtures were made on). `scripts/make_gallery.py docs/images` redraws the
 plot gallery above.
+
+CI (`.github/workflows/ci.yml`) builds the wheel and runs the tests against it
+on Python 3.10 with the oldest supported numpy, scipy, pandas and matplotlib,
+and on Python 3.15 with the latest, where it also runs ruff and executes the
+guide notebooks.
 
 Reference outputs come from R itself: `tests/reference/generate_reference.R`
 (needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,

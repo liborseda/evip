@@ -73,6 +73,11 @@ hand-written, so re-check them after changes that move results).
   expected one with `pytest.warns`, or filter it by its message on the test.
 - Run: `.venv/bin/pytest -q` and `.venv/bin/ruff check src tests scripts`
   (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
+- CI (`.github/workflows/ci.yml`) runs on every push to `main`: the tests
+  against the built wheel on Python 3.10 with the minimum versions declared in
+  `pyproject.toml` (keep the two in step) and on 3.15 with the latest, plus
+  ruff and the notebooks. After pushing, check it: `gh run list -R
+  liborseda/evip -L 3` (the API works from cloud sessions).
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):

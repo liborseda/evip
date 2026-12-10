@@ -18,7 +18,8 @@ Repository = "https://github.com/liborseda/evip"
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
 docs = ["matplotlib", "nbformat", "nbclient", "ipykernel"]
-dev = ["pytest>=7", "ruff", "matplotlib>=3.7", "rdata>=0.11"]  # rdata: convert_datasets.py
+# ruff: a new minor version can add rules; rdata: scripts/convert_datasets.py
+dev = ["pytest>=7", "ruff~=0.17.6", "matplotlib>=3.7", "rdata>=0.11"]
 
 [tool.hatch.version]
 path = "src/evip/__init__.py"
