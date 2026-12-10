@@ -105,7 +105,7 @@ def qgev(p, xi=1.0, mu=0.0, sigma=1.0, *, legacy: bool = False):
     return _scipy(stats.genextreme.ppf, p, -np.asarray(xi, dtype=float), mu, sigma)
 
 
-def rgev(n: int, xi=1.0, mu=0.0, sigma=1.0, *, random_state=None):
+def rgev(n: int, xi=1.0, mu=0.0, sigma=1.0, *, random_state=None) -> np.ndarray:
     """Random GEV variates by inversion, as in evir (``qgev(U)``)."""
     u = np.random.default_rng(random_state).uniform(size=n)
     return qgev(u, xi, mu, sigma)
@@ -133,7 +133,7 @@ def qgpd(p, xi, mu=0.0, beta=1.0, *, legacy: bool = False):
     return _scipy(stats.genpareto.ppf, p, xi, mu, beta)
 
 
-def rgpd(n: int, xi, mu=0.0, beta=1.0, *, random_state=None):
+def rgpd(n: int, xi, mu=0.0, beta=1.0, *, random_state=None) -> np.ndarray:
     """Random GPD variates by inversion, as in evir (``qgpd(U)``)."""
     u = np.random.default_rng(random_state).uniform(size=n)
     return qgpd(u, xi, mu, beta)

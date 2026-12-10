@@ -71,11 +71,13 @@ hand-written, so re-check them after changes that move results).
   gap: a loose one hides a lost R-exact sum.
 - Warnings fail the suite (`filterwarnings` in `pyproject.toml`): assert an
   expected one with `pytest.warns`, or filter it by its message on the test.
-- Run: `.venv/bin/pytest -q` and `.venv/bin/ruff check src tests scripts`
-  (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
+- Run: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests scripts` and
+  `.venv/bin/mypy` (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
+  The package ships `py.typed`: annotate public functions' returns (the
+  d/p/q distribution functions stay unannotated: scalar in, scalar out).
 - CI (`.github/workflows/ci.yml`): the tests against the built wheel on
   Python 3.10 with the minimum versions declared in `pyproject.toml` (keep the
-  two in step) and on 3.15 with the latest, plus ruff and the notebooks. It
+  two in step) and on 3.15 with the latest, plus ruff, mypy and the notebooks. It
   runs on pushes to `main` and on pull requests, but pushes from cloud
   sessions start no run (seen twice on 2026-12-10). So after pushing, start
   one and check it (the API works from cloud sessions):

@@ -132,6 +132,8 @@ def hill(data, option: str = "alpha", start: int = 15, end: int | None = None,
         if p is None:
             raise ValueError("Input a value for the probability p")
         p = float(check_prob(p))
+    else:
+        p = math.nan  # only "quantile" uses p
     ci = check_conf(ci, "ci", allow_zero=True)
     x_all = _clean(data)
     ordered = np.sort(x_all)[::-1]

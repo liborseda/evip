@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -19,6 +20,9 @@ from ._validate import (
 )
 from .tails import _gpd_residuals
 from .utils import as_series, decluster, findthresh, time_gaps, time_ordered
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 __all__ = ["POTFit", "pot"]
 
@@ -64,13 +68,12 @@ class POTFit(ConvergenceMixin):
         lines = [f"Point-process POT fit: {self.n_exceed} exceedances of {self.threshold:g} "
                  f"over a span of {self.span:g}"
                  + (f" (declustered, run = {self.run})" if self.run is not None else ""),
-                 *summary_table((k, v, self.par_ses.get(k, math.nan))  # beta has none
-                                for k, v in self.par_ests.items()),
+                 *summary_table(self.par_ests, self.par_ses),  # beta has no s.e.
                  (f"intensity {self.intensity:.6g}; neg. log-likelihood "
                   f"{self.nllh_final:.6f}; convergence code {self.convergence}")]
         return "\n".join(lines)
 
-    def plot(self, which: str = "points", **kwargs):
+    def plot(self, which: str = "points", **kwargs) -> Axes:
         """Draw a diagnostic plot (:func:`evip.plot.plot_pot`); needs matplotlib."""
         from .plot import plot_pot
         return plot_pot(self, which, **kwargs)
@@ -145,9 +148,7 @@ def pot(data, threshold: float | None = None, nextremes: int | None = None,
     period = (s.index[0], s.index[-1])
     if (threshold is None) == (nextremes is None):
         raise ValueError("Enter EITHER a threshold or the number of upper extremes")
-    if nextremes is not None:
-        threshold = findthresh(s.to_numpy(), nextremes)
-    threshold = float(threshold)
+    threshold = float(findthresh(s.to_numpy(), nextremes) if threshold is None else threshold)
     exc_s = s[s > threshold]
     n_exceed = len(exc_s)
     minimum = 2 if legacy else MIN_EXCEEDANCES_POT

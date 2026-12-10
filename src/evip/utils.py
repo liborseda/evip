@@ -10,7 +10,7 @@ from ._validate import warn
 __all__ = ["findthresh", "decluster", "block_maxima"]
 
 
-def findthresh(data, ne):
+def findthresh(data, ne) -> float | np.ndarray:
     """Threshold giving (about) ``ne`` exceedances, as evir's ``findthresh``.
 
     Returns the largest distinct data value strictly below the ``ne``-th
@@ -120,7 +120,7 @@ def decluster(series, run: float) -> pd.Series:
 _PERIODS = ("semester", "quarter", "month", "year")
 
 
-def block_maxima(data, block, *, legacy: bool = False):
+def block_maxima(data, block, *, legacy: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Split ``data`` into blocks and return ``(maxima, lengths)``.
 
     ``block`` is either a block size (consecutive observations; the last block

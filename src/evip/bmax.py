@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,9 @@ from ._validate import (
     warn_small,
 )
 from .utils import as_series, block_maxima
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 __all__ = ["GEVFit", "gev", "gumbel", "rlevel_gev"]
 
@@ -53,7 +57,7 @@ class GEVFit(ConvergenceMixin):
         what = ("observations" if self.block is None else
                 f"block maxima (block = {self.block!r}, {self.n_all} raw observations)")
         lines = [f"{self.dist.upper()} fit to {self.n} {what}",
-                 *summary_table((k, v, self.par_ses[k]) for k, v in self.par_ests.items()),
+                 *summary_table(self.par_ests, self.par_ses),
                  (f"neg. log-likelihood {self.nllh_final:.6f}; "
                   f"convergence code {self.convergence}")]
         return "\n".join(lines)
@@ -66,7 +70,7 @@ class GEVFit(ConvergenceMixin):
         z = (self.data - float(pe["mu"])) / float(pe["sigma"])
         return np.exp(-z) if xi == 0 else np.exp(-np.log1p(xi * z) / xi)
 
-    def plot(self, which: str = "residuals", **kwargs):
+    def plot(self, which: str = "residuals", **kwargs) -> Axes:
         """Draw a diagnostic plot ("residuals" or "qq"); needs matplotlib.
         See :func:`evip.plot.plot_gev`."""
         from .plot import plot_gev

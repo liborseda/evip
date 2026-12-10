@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 import sys
 import warnings
+from types import FrameType
 
 import numpy as np
 
@@ -31,7 +32,8 @@ class SmallSampleWarning(UserWarning):
 def warn(message: str, category: type[Warning] = UserWarning) -> None:
     """``warnings.warn`` attributed to the line that called into evip, however
     deep inside evip the cause lies."""
-    level, depth, frame = 2, 2, sys._getframe(1)
+    level, depth = 2, 2
+    frame: FrameType | None = sys._getframe(1)
     while frame is not None:
         if frame.f_code.co_filename.startswith(_PACKAGE_DIR):
             level = depth + 1

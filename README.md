@@ -93,6 +93,7 @@ They are generated and executed by `scripts/build_notebooks.py`
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 .venv/bin/ruff check src tests scripts
+.venv/bin/mypy
 ```
 
 The legacy tests compare with R bit for bit, which needs x86-64 (the platform
@@ -101,8 +102,8 @@ plot gallery above.
 
 CI (`.github/workflows/ci.yml`) builds the wheel and runs the tests against it
 on Python 3.10 with the oldest supported numpy, scipy, pandas and matplotlib,
-and on Python 3.15 with the latest, where it also runs ruff and executes the
-guide notebooks.
+and on Python 3.15 with the latest, where it also runs ruff and mypy and
+executes the guide notebooks.
 
 Reference outputs come from R itself: `tests/reference/generate_reference.R`
 (needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,
