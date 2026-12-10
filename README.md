@@ -7,13 +7,24 @@ evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
 later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
 
 Status: the port is complete: every evir function and dataset, evir's plots
-(`evip.plot`, matplotlib) and [guides](#guides). [`PORT_PLAN.md`](PORT_PLAN.md)
+(`evip.plot`, matplotlib) and [guides](#guides). [`PORT_PLAN.md`](https://github.com/liborseda/evip/blob/main/PORT_PLAN.md)
 records how it was planned.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
-accept `legacy=True`. See [`docs/differences.md`](docs/differences.md).
+accept `legacy=True`. See [`docs/differences.md`](https://github.com/liborseda/evip/blob/main/docs/differences.md).
 Unusable input (too few observations, probabilities outside (0, 1), …) raises a
 `ValueError` that says why, and small samples give an `evip.SmallSampleWarning`.
+
+## Installation
+
+```bash
+pip install evip            # numpy, scipy and pandas
+pip install "evip[plot]"    # with matplotlib, for evip.plot
+```
+
+Python 3.10 or newer.
+
+## Usage
 
 ```python
 from evip import load_dataset, list_datasets
@@ -59,7 +70,7 @@ pot(-load_dataset("bmw"), 0.025, run=5).plot("gaps_qq")  # point-process diagnos
 bv.plot("survival")                          # contours of P(X > x, Y > y)
 ```
 
-![All evip plots](docs/images/gallery.png)
+![All evip plots](https://raw.githubusercontent.com/liborseda/evip/main/docs/images/gallery.png)
 
 | dataset | n | dates | content |
 |---|---|---|---|
@@ -73,16 +84,17 @@ bv.plot("survival")                          # contours of P(X > x, Y > y)
 
 ## Guides
 
-Jupyter notebooks in [`notebooks/`](notebooks), with outputs:
+Jupyter notebooks in [`notebooks/`](https://github.com/liborseda/evip/tree/main/notebooks),
+with outputs:
 
 | notebook | topic |
 |---|---|
-| [00 Introduction](notebooks/00_introduction.ipynb) | EVT in brief, GEV and GPD, the data sets, a map of the package |
-| [01 Danish fire losses](notebooks/01_danish_fire_pot.ipynb) | peaks over thresholds step by step: tail diagnostics, GPD fit, VaR and expected shortfall with profile-likelihood intervals, threshold sensitivity |
-| [02 BMW returns](notebooks/02_bmw_returns_pot.ipynb) | heavy-tailed returns, clustering (extremal index), declustering, the point-process model |
-| [03 S&P 500 and the 1987 crash](notebooks/03_sp500_block_maxima.ipynb) | block maxima, GEV and Gumbel, return levels |
-| [04 BMW and Siemens](notebooks/04_bmw_siemens_bivariate.ipynb) | joint extremes with the bivariate logistic model |
-| [05 evir vs evip](notebooks/05_evir_vs_evip.ipynb) | the bugs evip fixes, and `legacy=True` |
+| [00 Introduction](https://github.com/liborseda/evip/blob/main/notebooks/00_introduction.ipynb) | EVT in brief, GEV and GPD, the data sets, a map of the package |
+| [01 Danish fire losses](https://github.com/liborseda/evip/blob/main/notebooks/01_danish_fire_pot.ipynb) | peaks over thresholds step by step: tail diagnostics, GPD fit, VaR and expected shortfall with profile-likelihood intervals, threshold sensitivity |
+| [02 BMW returns](https://github.com/liborseda/evip/blob/main/notebooks/02_bmw_returns_pot.ipynb) | heavy-tailed returns, clustering (extremal index), declustering, the point-process model |
+| [03 S&P 500 and the 1987 crash](https://github.com/liborseda/evip/blob/main/notebooks/03_sp500_block_maxima.ipynb) | block maxima, GEV and Gumbel, return levels |
+| [04 BMW and Siemens](https://github.com/liborseda/evip/blob/main/notebooks/04_bmw_siemens_bivariate.ipynb) | joint extremes with the bivariate logistic model |
+| [05 evir vs evip](https://github.com/liborseda/evip/blob/main/notebooks/05_evir_vs_evip.ipynb) | the bugs evip fixes, and `legacy=True` |
 
 They are generated and executed by `scripts/build_notebooks.py`
 (`pip install -e ".[docs]"`).
@@ -112,3 +124,22 @@ which are committed, so the tests need no R.
 The datasets were produced by `scripts/convert_datasets.py` from evir's
 `data/*.rda`, and the tests check them bit-for-bit against a dump made by R
 itself (`tests/reference/dump_datasets.R`).
+
+## Acknowledgments
+
+evip is a translation; the methods, the functions and the datasets come from
+the packages it ports:
+
+- **EVIS** (Extreme Values in S-PLUS), Alexander McNeil's library for extreme
+  value analysis in insurance and finance. evir's demos, and the guides here,
+  follow his studies of fire insurance losses (McNeil 1997, *ASTIN Bulletin*
+  27) and of the 1987 crash (McNeil 1998, *Risk* 11).
+- **evir** (Extreme Values in R), Alec Stephenson's R port of EVIS, maintained
+  by Bernhard Pfaff, with contributions by Eric Zivot. evip follows evir 1.7-4
+  function by function, ships its datasets and is tested against it.
+- **R**: to reproduce evir's numbers exactly (`legacy=True`), evip translates
+  the parts of R that evir relies on (`optim`'s Nelder–Mead and BFGS,
+  `optimHess`, `spline`, `lowess`), copyright The R Core Team.
+
+[`NOTICE`](https://github.com/liborseda/evip/blob/main/NOTICE) has the
+details.

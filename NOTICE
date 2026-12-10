@@ -9,5 +9,6 @@ Eric Zivot (contributor).
 evip's functions follow evir's R code. The datasets in src/evip/data are
 converted from evir's data directory (src/evip/data/manifest.json gives each
 one's source). src/evip/_optim.py and src/evip/_rcompat.py translate parts of
-R's C sources (src/appl/optim.c, and splines.c and lowess.c of the stats
-package), copyright The R Core Team and contributors, GPL version 2 or later.
+R's C sources (src/appl/optim.c, and optim.c, splines.c and lowess.c of the
+stats package), copyright The R Core Team and contributors, GPL version 2 or
+later.
