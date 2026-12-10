@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python }}, ${{ matrix.deps }} dependencies
+    # x86-64 Linux, where the R fixtures were made: the legacy tests are bit-exact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.10"
+            deps: minimum
+            install: numpy==1.24.0 scipy==1.10.0 pandas==2.0.0 matplotlib==3.7.0 pytest==7.0.0 dist/*.whl
+          - python: "3.15"
+            deps: latest
+            install: '"$(echo dist/*.whl)[dev,docs]"'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build the wheel and install it, so that the tests check the package as shipped
+        run: |
+          pip wheel --no-deps -w dist .
+          pip install ${{ matrix.install }}
+      - run: pytest -q
+      - if: matrix.deps == 'latest'
+        run: ruff check src tests scripts
+      - if: matrix.deps == 'latest'
+        name: Execute the guide notebooks
+        run: python scripts/build_notebooks.py

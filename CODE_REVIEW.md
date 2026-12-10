@@ -43,8 +43,9 @@ elsewhere:
 P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15; in round 3
 (below) P2-4, P2-7, P3-10, P3-16, and parts of P2-8 to P2-10. Each fixed item
 starts with a note on what was done.
-**Open:** P2-5, P2-8 (CI), P2-9, P2-10 (`py.typed`, classifiers, sdist,
-`NOTICE`), P3-12. P3-11 and P3-14 are kept on purpose (notes there).
+**Open:** P2-5, P2-9, P2-10 (`py.typed`, classifiers, sdist, `NOTICE`),
+P3-12. P3-11 and P3-14 are kept on purpose (notes there). P2-8 (CI) was added
+on 2026-12-10.
 
 ## Round 3: correctness (2026-12-09)
 
@@ -380,9 +381,11 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 
 ### P2-8 No CI; declared minimum versions are untested (verified, S)
 
-> **Partly done in round 3:** the suite passes on Python 3.10 with the
-> declared minimums (numpy 1.24.0, scipy 1.10.0, pandas 2.0.0, matplotlib
-> 3.7.0, pytest 7.0.0), run by hand. There is still no CI.
+> **Fixed:** `.github/workflows/ci.yml` builds the wheel and tests it on
+> Python 3.10 with the declared minimums (numpy 1.24.0, scipy 1.10.0, pandas
+> 2.0.0, matplotlib 3.7.0, pytest 7.0.0) and on 3.15 with the latest, where it
+> also runs ruff and executes the notebooks. Only x86-64 Linux: the legacy
+> tests are bit-exact there.
 
 There is no `.github/`. `pyproject.toml` declares Python 3.10, numpy 1.24,
 scipy 1.10, pandas 2.0, matplotlib 3.7, but only Python 3.13 with current
@@ -497,8 +500,7 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 ## Suggested order of work
 
 1. ~~P1-1 to P1-4, P2-1 to P2-4, P2-6, P2-7, most of P3~~ done.
-2. P2-8: CI running the suite, ruff and a wheel build on Python 3.10 with the
-   minimum versions and on the latest (S).
+2. ~~P2-8, CI~~ done.
 3. P2-5: a conditioning check on the unit-scaled Hessian (S).
 4. P2-10 rest and P3-12: `py.typed` with a type checker in CI (S to M).
 
