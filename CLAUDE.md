@@ -87,8 +87,9 @@ typed numbers).
 
 ## Releasing
 - `.github/workflows/release.yml` builds, `twine check`s, tests the wheel and
-  publishes with PyPI trusted publishing (environments `testpypi`, `pypi`;
-  the user registered the publishers on PyPI and TestPyPI). The version lives
+  publishes with PyPI trusted publishing: the user registers the publisher
+  (owner `liborseda`, repo `evip`, workflow `release.yml`, environment `pypi`
+  on PyPI, `testpypi` on TestPyPI) on each site. The version lives
   in `src/evip/__init__.py` (`__version__`); the user chose 0.0.1 for the
   first release. PyPI only accepts a run on the tag `v<version>`; a version
   can never be uploaded twice, so try TestPyPI first.
