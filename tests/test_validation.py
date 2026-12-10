@@ -210,6 +210,19 @@ def test_enough_data_does_not_warn_and_sweeps_do_not_either():
         evip.gev(X30, block=10, legacy=True)           # legacy never warns about size
 
 
+def test_b22_irregular_shape_warns():
+    # Beta(1, 1.5) has a bounded tail with xi = -2/3, where the MLE is not regular
+    x = np.random.default_rng(1).beta(1, 1.5, size=2000)
+    for fit in (lambda leg: evip.gpd(x, nextremes=200, legacy=leg),
+                lambda leg: evip.gev(x, block=50, legacy=leg),
+                lambda leg: evip.pot(x, nextremes=200, legacy=leg)):
+        with pytest.warns(UserWarning, match=r"xi = -0.6\d+ < -0.5: .* not regular"):
+            fit(False)
+        fit(True)                                      # evir does not warn
+    evip.gpd(x, nextremes=200, method="pwm")           # PWM's own theory holds to xi < 0.5
+    evip.shape(x, models=3, start=50, end=400)         # sweeps do not warn
+
+
 def test_warnings_point_at_the_calling_line():
     # raised two to four calls deep inside evip, attributed to this file
     with pytest.warns((UserWarning, RuntimeWarning)) as rec:

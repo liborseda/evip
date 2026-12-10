@@ -245,7 +245,8 @@ def test_b19_gpd_moment_start_outside_the_support():
     # the moment estimate puts the largest excess beyond the end point; evir stays at
     # its starting value (likelihood 1e6) and R then fails on a singular Hessian
     e = np.r_[np.random.default_rng(0).uniform(0.9, 1.1, 30), 2.5]
-    fit = gpd(e, threshold=0.0)
+    with pytest.warns(UserWarning, match="xi = -0.575 < -0.5"):  # B22
+        fit = gpd(e, threshold=0.0)
     assert fit.convergence == 0 and fit.nllh_final < 26
     with pytest.warns(RuntimeWarning, match="Hessian is singular"):
         assert gpd(e, threshold=0.0, legacy=True).nllh_final == 1e6

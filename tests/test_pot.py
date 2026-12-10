@@ -115,7 +115,9 @@ def test_b19_zero_moment_shape():
     # exceedances 1 (x10) and 9 (x6): mean^2 = variance, so evir's starting xi is 0, its
     # location 0/0, and R stops ("non-finite value supplied by optim")
     x = pd.Series([0.0] * 30 + [1.0] * 10 + [9.0] * 6)
-    with pytest.warns(RuntimeWarning, match="Hessian could not be computed"):  # degenerate
+    with pytest.warns((UserWarning, RuntimeWarning)) as rec:  # degenerate: xi < -1
         assert pot(x, threshold=0).convergence == 0
+    msgs = " | ".join(str(w.message) for w in rec)
+    assert "Hessian could not be computed" in msgs and "< -0.5" in msgs
     with pytest.raises(ValueError, match="starting values"):
         pot(x, threshold=0, legacy=True)

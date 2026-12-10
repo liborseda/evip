@@ -13,7 +13,7 @@ hand-written, so re-check them after changes that move results).
 ## Policy (decided by the user)
 - Fix evir bugs **by default**; `legacy=True` reproduces evir exactly.
 - Log every deviation in `docs/differences.md`; add bug ids to
-  `PORT_PLAN.md` §3 (B1–B21 used so far; next is B22).
+  `PORT_PLAN.md` §3 (B1–B22 used so far; next is B23).
 - Package name `evip`, Python >= 3.10, GPL-2.0-or-later.
 
 ## How the code is organised
