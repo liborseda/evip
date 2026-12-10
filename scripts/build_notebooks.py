@@ -4,11 +4,15 @@
     python scripts/build_notebooks.py 01 03      # only those whose name starts so
 
 The notebooks are written from the cell lists below and executed with
-nbclient, so the stored outputs always come from the current evip.
+nbclient, so the stored outputs always come from the current evip. Numbers
+quoted in markdown are fields, ``{{expr:format}}``, evaluated in the kernel
+right after the cell's place in the notebook (so after the code above it).
 """
 
 from __future__ import annotations
 
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -267,11 +271,12 @@ P.plot_hill(danish, option="xi", end=500);
 """),
     md("""
 For $k$ between about 100 and 500 the estimates settle around
-$\\xi \\approx 0.7$. That is above the GPD estimate below (0.50): the Hill
+$\\xi \\approx 0.7$. That is above the GPD estimate below
+({{evip.gpd(danish, threshold=10).par_ests['xi']:.2f}}): the Hill
 estimator assumes an exact Pareto tail above the threshold and is biased when
 the tail is only approximately Pareto, so it is best used to see roughly where
 $\\xi$ lies and where estimates are stable. McNeil's threshold of 10
-corresponds to 109 exceedances.
+corresponds to {{(danish > 10).sum()}} exceedances.
 
 ## 2. Fit the GPD above u = 10
 """),
@@ -280,10 +285,10 @@ fit = evip.gpd(danish, threshold=10)
 print(fit)
 """),
     md("""
-$\\hat\\xi \\approx 0.50$ means a very heavy tail: the variance of such a
-distribution is borderline infinite ($\\xi \\ge 0.5$), although the mean is
-finite. The standard error (0.14) is large; 109 exceedances do not pin $\\xi$
-down precisely.
+$\\hat\\xi \\approx {{fit.par_ests['xi']:.2f}}$ means a very heavy tail: the
+variance of such a distribution is borderline infinite ($\\xi \\ge 0.5$),
+although the mean is finite. The standard error ({{fit.par_ses['xi']:.2f}}) is
+large; {{fit.n_exceed}} exceedances do not pin $\\xi$ down precisely.
 
 ### Diagnostics
 
@@ -300,8 +305,8 @@ fig.tight_layout()
 """),
     md("""
 The model follows the data closely throughout. The tail plot (top right) is
-the most useful one: points are the empirical tail probabilities of the 109
-largest losses, the line is the fitted GPD tail extrapolated to 1.5 times the
+the most useful one: points are the empirical tail probabilities of the
+{{fit.n_exceed}} largest losses, the line is the fitted GPD tail extrapolated to 1.5 times the
 largest loss.
 
 ## 3. Risk measures: VaR and expected shortfall
@@ -315,12 +320,14 @@ For a probability $p$ close to 1:
   $S_p = x_p/(1-\\xi) + (\\beta - \\xi u)/(1-\\xi)$, finite only for $\\xi < 1$.
 """),
     code("""
-evip.riskmeasures(fit, [0.99, 0.995, 0.999, 0.9999])
+rm = evip.riskmeasures(fit, [0.99, 0.995, 0.999, 0.9999]).set_index("p")
+rm
 """),
     md("""
-A one-in-a-thousand loss is about 94 million DKK, and when it happens the
-expected loss is about 192 million. Compare the empirical 0.999 quantile,
-which rests on the two or three largest losses only:
+A one-in-a-thousand loss is about {{rm.loc[0.999, 'quantile']:.0f}} million DKK, and
+when it happens the expected loss is about {{rm.loc[0.999, 'sfall']:.0f}} million.
+Compare the empirical 0.999 quantile, which rests on the two or three largest
+losses only:
 """),
     code("""
 print("empirical 0.999 quantile:", round(float(danish.quantile(0.999)), 2))
@@ -351,13 +358,15 @@ ax, s = P.plot_gpd_sfall(fit, 0.999)
 s.as_series()
 """),
     md("""
-The profile interval for the 0.999 quantile is about 63–189: the upper end is
-twice the estimate, while the Wald interval (46–143) is symmetric and too
+The profile interval for the 0.999 quantile is about
+{{q.lower:.0f}}–{{q.upper:.0f}}: the upper end is twice the estimate, while
+the Wald interval ({{wald.lower:.0f}}–{{wald.upper:.0f}}) is symmetric and too
 short on the upside. For the expected shortfall the profile likelihood is so
-flat to the right that the upper limit is about 1000 million DKK, far beyond
-any observed loss. That is an honest statement of how little 109 exceedances
-say about the far tail. (evir cuts this interval at the edge of its plot,
-about 395; see notebook 05.)
+flat to the right that the upper limit is about {{round(s.upper, -2):.0f}}
+million DKK, far beyond any observed loss. That is an honest statement of how
+little {{fit.n_exceed}} exceedances say about the far tail. (evir cuts this
+interval at the edge of its plot, about
+{{evip.gpd_sfall(fit, 0.999, legacy=True).upper:.0f}}; see notebook 05.)
 
 ## 4. How much does the threshold matter?
 
@@ -381,11 +390,12 @@ uncertainty that the confidence intervals above do not include.
 
 ## Summary
 
-* The Danish losses have a heavy, Pareto-type tail with $\\xi \\approx 0.5$.
-* Above $u = 10$ (109 losses) the GPD fits well.
-* $\\text{VaR}_{0.999} \\approx 94$ (profile 95 % CI 63–189) and
-  $\\text{ES}_{0.999} \\approx 192$ million DKK; the uncertainty is large and
-  strongly skewed upwards.
+* The Danish losses have a heavy, Pareto-type tail with
+  $\\xi \\approx {{fit.par_ests['xi']:.1f}}$.
+* Above $u = 10$ ({{fit.n_exceed}} losses) the GPD fits well.
+* $\\text{VaR}_{0.999} \\approx {{q.estimate:.0f}}$ (profile 95 % CI
+  {{q.lower:.0f}}–{{q.upper:.0f}}) and $\\text{ES}_{0.999} \\approx {{s.estimate:.0f}}$
+  million DKK; the uncertainty is large and strongly skewed upwards.
 """),
 ]
 
@@ -444,10 +454,12 @@ s = evip.gpd_sfall(fit, 0.999)
 pd.DataFrame({"VaR 0.999": q.as_series(), "ES 0.999": s.as_series()}).T
 """),
     md("""
-A one-in-a-thousand-days loss (roughly once in four years) is about 7.9 %,
-and the average loss on such days about 10.4 %. The shape $\\hat\\xi \\approx
-0.17$ is much smaller than for the fire losses: heavy-tailed, but all moments
-up to order about 6 exist.
+A one-in-a-thousand-days loss (roughly once in four years) is about
+{{100 * q.estimate:.1f}} %, and the average loss on such days about
+{{100 * s.estimate:.1f}} %. The shape
+$\\hat\\xi \\approx {{fit.par_ests['xi']:.2f}}$ is much smaller than for the fire
+losses: heavy-tailed, but all moments up to order about
+{{1 / fit.par_ests['xi']:.0f}} exist.
 
 ## 3. Clustering: the extremal index
 
@@ -466,11 +478,11 @@ ex = evip.exindex(loss, 30)
 print("median theta (losses):", round(float(ex.theta.median()), 2))
 """),
     md("""
-$\\theta \\approx 0.65$: extreme losses come in clusters of about 1.5 days on
-average. The GPD fit above is still a sound estimate of the *marginal* tail
-(the distribution of a single day's loss), but its standard errors assume
-independent exceedances and are too small, and "once in 1000 days" events
-arrive in bunches.
+$\\theta \\approx {{ex.theta.median():.2f}}$: extreme losses come in clusters of
+about {{1 / ex.theta.median():.1f}} days on average. The GPD fit above is still
+a sound estimate of the *marginal* tail (the distribution of a single day's
+loss), but its standard errors assume independent exceedances and are too
+small, and "once in 1000 days" events arrive in bunches.
 
 ## 4. Declustering and the point-process model
 
@@ -489,7 +501,7 @@ pp = evip.pot(loss, nextremes=200, run=30)
 print(pp)
 """),
     md("""
-200 exceedances become 70 clusters. Two diagnostics check the Poisson
+200 exceedances become {{pp.n_exceed}} clusters. Two diagnostics check the Poisson
 assumption: the **gaps** between successive exceedances, scaled by the
 intensity, should be standard exponential and uncorrelated.
 """),
@@ -500,12 +512,10 @@ for ax, w in zip(axs.flat, ["points", "gaps_qq", "gaps_acf", "residuals_qq"]):
 fig.tight_layout()
 """),
     md("""
-Declustering removes every gap shorter than 30 days (about 0.24 on the scaled
-axis), so the smallest gaps are missing by construction; apart from that the
-gaps look roughly exponential and their autocorrelations stay inside the
-bands. Compare the undeclustered process: about 21 % of its scaled gaps are
-below 0.1, against 9.5 % for an exponential distribution (clusters), and the
-lag-1 autocorrelation of the gaps is 0.24, outside the band.
+Declustering removes every gap shorter than 30 days (about
+{{30 * pp.intensity:.2f}} on the scaled axis), so the smallest gaps are missing
+by construction; apart from that the gaps look roughly exponential and their
+autocorrelations stay inside the bands. Compare the undeclustered process:
 """),
     code("""
 pp0 = evip.pot(loss, nextremes=200)
@@ -515,11 +525,16 @@ pp.plot("gaps_qq", ax=axs[1]); axs[1].set_title("cluster maxima (run = 30)")
 fig.tight_layout()
 """),
     md("""
+About {{100 * (pp0.gaps() < 0.1).mean():.0f}} % of its scaled gaps are below 0.1, against
+9.5 % for an exponential distribution (clusters), and the lag-1
+autocorrelation of the gaps is {{evip._rcompat.acf(pp0.gaps(), 1)[1]:.2f}},
+outside the band.
+
 The tail estimates from the cluster maxima:
 """),
     code("""
 pd.DataFrame({"all 200 exceedances": evip.gpd_q(pp0, 0.999).as_series(),
-              "70 cluster maxima": evip.gpd_q(pp, 0.999).as_series()}).T
+              f"{pp.n_exceed} cluster maxima": evip.gpd_q(pp, 0.999).as_series()}).T
 """),
     md("""
 The declustered fit has a larger shape and a wider interval: fewer, but
@@ -530,10 +545,11 @@ shape.)
 
 ## Summary
 
-* Both tails of BMW returns are heavy ($\\xi \\approx 0.17$ for losses).
-* $\\text{VaR}_{0.999} \\approx 7.9\\,\\%$, $\\text{ES}_{0.999} \\approx 10.4\\,\\%$
-  for a daily loss.
-* Extremes cluster ($\\theta \\approx 0.65$); declustering gives independent
+* Both tails of BMW returns are heavy
+  ($\\xi \\approx {{fit.par_ests['xi']:.2f}}$ for losses).
+* $\\text{VaR}_{0.999} \\approx {{100 * q.estimate:.1f}}\\,\\%$,
+  $\\text{ES}_{0.999} \\approx {{100 * s.estimate:.1f}}\\,\\%$ for a daily loss.
+* Extremes cluster ($\\theta \\approx {{ex.theta.median():.2f}}$); declustering gives independent
   cluster maxima, larger uncertainty, and a point process that passes its
   Poisson diagnostics.
 """),
@@ -591,8 +607,9 @@ print(year, "\\n")
 print(half)
 """),
     md("""
-Both fits give $\\hat\\xi \\approx 0.33$–$0.36$: a heavy (Fréchet-type) tail
-for the annual worst day. The residual plots of the annual fit should show
+The annual and half-yearly fits give
+$\\hat\\xi \\approx {{year.par_ests['xi']:.2f}}$ and {{half.par_ests['xi']:.2f}}: a
+heavy (Fréchet-type) tail for the annual worst day. The residual plots of the annual fit should show
 no trend and lie on a straight line in the exponential QQ-plot:
 """),
     code("""
@@ -612,8 +629,9 @@ lr = 2 * (gum.nllh_final - year.nllh_final)
 print(f"LR = {lr:.2f}, p-value = {stats.chi2.sf(lr, 1):.3f}")
 """),
     md("""
-With only 28 maxima the test has little power; the estimate and its standard
-error (about 0.33 ± 0.21) point to a heavy tail without proving it.
+With only {{year.n}} maxima the test has little power; the estimate and its
+standard error (about {{year.par_ests['xi']:.2f}} ± {{year.par_ses['xi']:.2f}})
+point to a heavy tail without proving it.
 
 ## 3. Return levels
 
@@ -632,7 +650,8 @@ pd.DataFrame({"10-year (annual blocks)": r10.as_series(),
               "50-year (annual blocks)": r50.as_series()}).T
 """),
     md("""
-The two 10-year estimates agree (about 4.2–4.4 %). Now the 50-year level,
+The two 10-year estimates agree (about {{r10.estimate:.1f}} and
+{{r10h.estimate:.1f}} %). Now the 50-year level,
 with its profile likelihood:
 """),
     code("""
@@ -641,9 +660,9 @@ ax, r50 = P.plot_rlevel_gev(year, 50)
     md("""
 ## 4. The crash
 
-The 50-year return level is about 7.4 %, so a 20.4 % loss is almost three
-times the point estimate. But the profile-likelihood interval is very
-asymmetric and reaches up to about 24.5 %: **the crash lies inside the 95 %
+The 50-year return level is about {{r50.estimate:.1f}} %, so a 20.4 % loss is
+almost three times the point estimate. But the profile-likelihood interval is
+very asymmetric and reaches up to about {{r50.upper:.1f}} %: **the crash lies inside the 95 %
 confidence interval** of the 50-year return level computed from data that end the
 Friday before. The data could not predict the crash, but they were
 compatible with it; the extrapolation is far more uncertain than the point
@@ -663,17 +682,19 @@ print("19 Oct 1987:", round(float(crash.max()), 1), "%")
     md("""
 This conclusion depends on computing the interval correctly. evir reads it off
 a fixed grid of 21 return levels and a spline; for these data the grid stops
-too early and its upper limit is about 16.6 %, which would put the crash
+too early and its upper limit is about
+{{evip.rlevel_gev(year, 50, legacy=True).upper:.1f}} %, which would put the crash
 *outside* the interval (orange line; bug B7 in `docs/differences.md`). evip
 solves for the interval end points exactly.
 
 ## Summary
 
-* Annual maxima of daily S&P losses have a heavy tail, $\\hat\\xi \\approx 0.33$.
-* The 10-year return level is about 4.2 %, consistently from annual and
-  half-yearly blocks.
-* The 50-year level is about 7.4 %, with a 95 % interval up to about 24.5 %
-  that contains the 20.4 % loss of 19 October 1987.
+* Annual maxima of daily S&P losses have a heavy tail,
+  $\\hat\\xi \\approx {{year.par_ests['xi']:.2f}}$.
+* The 10-year return level is about {{r10.estimate:.1f}} %, consistently from
+  annual and half-yearly blocks.
+* The 50-year level is about {{r50.estimate:.1f}} %, with a 95 % interval up to
+  about {{r50.upper:.1f}} % that contains the 20.4 % loss of 19 October 1987.
 """),
 ]
 
@@ -715,8 +736,9 @@ bv = evip.gpdbiv(bmw, sie, ne1=100, ne2=100)
 print(bv)
 """),
     md("""
-$\\hat\\alpha \\approx 0.64$ (standard error 0.03): clearly dependent in the
-tails. Of the 100 extreme BMW days, 44 are also extreme Siemens days.
+$\\hat\\alpha \\approx {{bv.alpha:.2f}}$ (standard error {{bv.alpha_se:.2f}}):
+clearly dependent in the tails. Of the 100 extreme BMW days,
+{{bv.delta1.sum()}} are also extreme Siemens days.
 """),
     code("""
 bv.plot("data");
@@ -739,8 +761,8 @@ print(f"given Siemens loses > 5%, BMW does too with probability {p.p1_given_2:.2
 """),
     md("""
 Treating the two shares as independent would underestimate the joint crash
-probability by a factor of about 120. The conditional probabilities are
-asymmetric because a 5 % loss is rarer for Siemens than for BMW.
+probability by a factor of about {{round(p.p12 / p.p1p2, -1):.0f}}. The
+conditional probabilities are asymmetric because a 5 % loss is rarer for Siemens than for BMW.
 
 ## Contour plots
 
@@ -780,11 +802,12 @@ variables. The probabilities are best read as orders of magnitude.
 
 ## Summary
 
-* BMW and Siemens losses are clearly dependent in the tails ($\\hat\\alpha \\approx 0.64$).
-* Both losing more than 5 % on one day: probability about 0.0013 per day,
-  roughly 120 times the independence value.
+* BMW and Siemens losses are clearly dependent in the tails
+  ($\\hat\\alpha \\approx {{bv.alpha:.2f}}$).
+* Both losing more than 5 % on one day: probability about {{p.p12:.2g}} per day,
+  roughly {{round(p.p12 / p.p1p2, -1):.0f}} times the independence value.
 * Given one share loses more than 5 %, the other does too with probability
-  0.26–0.62.
+  {{min(p.p1_given_2, p.p2_given_1):.2f}}–{{max(p.p1_given_2, p.p2_given_1):.2f}}.
 """),
 ]
 
@@ -900,7 +923,7 @@ pd.DataFrame({"k": h_evip.k, "evir": h_evir.estimate, "evip": h_evip.estimate}).
 The rest are smaller or affect edge cases (ξ = 0, values outside the
 support, ties, unequal series lengths, warning messages). See
 `docs/differences.md` for every deviation with an example, and
-`PORT_PLAN.md` §3 for the bug table (B1–B17).
+`PORT_PLAN.md` §3 for the bug table.
 
 To reproduce a published evir analysis exactly, pass `legacy=True`
 everywhere. For new work, use the defaults.
@@ -908,19 +931,55 @@ everywhere. For new work, use the defaults.
 ]
 
 
+FIELD = re.compile(r"\{\{(.+?)\}\}")
+
+
+def with_field_cells(cells):
+    """After each markdown cell with fields, a code cell that prints their values."""
+    out = []
+    for c in cells:
+        out.append(c)
+        if c.cell_type == "markdown" and (fields := FIELD.findall(c.source)):
+            values = ", ".join("f" + repr("{" + f + "}") for f in fields)
+            out.append(code(f"print(__import__('json').dumps([{values}]))"))
+            out[-1].metadata["fields"] = True
+    return out
+
+
+def fill_fields(cells):
+    """Put the printed values into the markdown and drop the field cells."""
+    out = []
+    for c in cells:
+        if c.metadata.get("fields"):
+            text = "".join(o.text for o in c.outputs if o.get("name") == "stdout")
+            values = iter(json.loads(text))
+            out[-1].source = FIELD.sub(lambda m: next(values), out[-1].source)
+        else:
+            out.append(c)
+    return out
+
+
 def build(names):
     OUT.mkdir(exist_ok=True)
     for name in names:
         nb = nbformat.v4.new_notebook()
-        nb.cells = NOTEBOOKS[name]
+        nb.cells = with_field_cells(NOTEBOOKS[name])
         nb.metadata["kernelspec"] = {"name": "python3", "display_name": "Python 3",
                                      "language": "python"}
         nb.metadata["language_info"] = {"name": "python"}
         NotebookClient(nb, timeout=600, kernel_name="python3",
                        resources={"metadata": {"path": str(OUT)}}).execute()
-        for i, c in enumerate(nb.cells):  # stable files: fixed ids, no timings
+        nb.cells = fill_fields(nb.cells)
+        count = 0
+        for i, c in enumerate(nb.cells):  # stable files: fixed ids, no timings, no gaps
             c.id = f"cell-{i:02d}"
             c.metadata.pop("execution", None)
+            if c.cell_type == "code":
+                count += 1
+                c.execution_count = count
+                for o in c.outputs:
+                    if "execution_count" in o:
+                        o.execution_count = count
         nbformat.write(nb, OUT / f"{name}.ipynb")
         print("built", name)
 
