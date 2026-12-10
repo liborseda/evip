@@ -1,0 +1,84 @@
+name: Release
+
+# Builds the sdist and wheel, tests the wheel and publishes both with PyPI's
+# trusted publishing (no token is stored anywhere). Publishing a GitHub
+# release publishes to PyPI; "Run workflow" publishes to TestPyPI or PyPI:
+#   gh workflow run release.yml -R liborseda/evip -f repository=testpypi
+#   gh workflow run release.yml -R liborseda/evip --ref v0.0.1 -f repository=pypi
+# PyPI only accepts a run on the tag v<version>.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Where to publish
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+
+permissions:
+  contents: read
+
+env:
+  TARGET: ${{ github.event_name == 'release' && 'pypi' || inputs.repository }}
+
+jobs:
+  build:
+    name: Build and test the distributions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Build
+        run: |
+          pip install build twine
+          python -m build
+          twine check --strict dist/*
+      - if: env.TARGET == 'pypi'
+        name: PyPI only from the tag v<version>
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(basename dist/*.whl | cut -d- -f2)
+          if [ "$REF_TYPE" != tag ] || [ "$TAG" != "v$version" ]; then
+            echo "::error::publishing $version to PyPI needs a run on the tag v$version"
+            exit 1
+          fi
+      - name: Test the wheel
+        run: |
+          pip install "$(echo dist/*.whl)[plot]" pytest
+          pytest -q
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to ${{ github.event_name == 'release' && 'pypi' || inputs.repository }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: ${{ github.event_name == 'release' && 'pypi' || inputs.repository }}
+      url: ${{ env.TARGET == 'pypi' && 'https://pypi.org/p/evip' || 'https://test.pypi.org/p/evip' }}
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - if: env.TARGET == 'testpypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+      - if: env.TARGET == 'pypi'
+        uses: pypa/gh-action-pypi-publish@release/v1

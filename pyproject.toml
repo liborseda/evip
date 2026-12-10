@@ -30,6 +30,8 @@ dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0"]
 
 [project.urls]
 Repository = "https://github.com/liborseda/evip"
+Issues = "https://github.com/liborseda/evip/issues"
+"Differences from evir" = "https://github.com/liborseda/evip/blob/main/docs/differences.md"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
