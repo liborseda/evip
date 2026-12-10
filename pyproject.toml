@@ -9,7 +9,7 @@ description = "Extreme value statistics in Python: a port of the R package evir 
 readme = "README.md"
 license = "GPL-2.0-or-later"
 requires-python = ">=3.10"
-authors = [{ name = "evip contributors" }]
+authors = [{ name = "Libor Seda" }]
 keywords = ["extreme value theory", "GEV", "GPD", "peaks over threshold", "tail risk", "evir"]
 classifiers = [
     "Development Status :: 4 - Beta",
