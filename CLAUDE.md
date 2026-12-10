@@ -73,13 +73,14 @@ hand-written, so re-check them after changes that move results).
   expected one with `pytest.warns`, or filter it by its message on the test.
 - Run: `.venv/bin/pytest -q` and `.venv/bin/ruff check src tests scripts`
   (venv: `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`).
-- CI (`.github/workflows/ci.yml`) runs on every push to `main`: the tests
-  against the built wheel on Python 3.10 with the minimum versions declared in
-  `pyproject.toml` (keep the two in step) and on 3.15 with the latest, plus
-  ruff and the notebooks. After pushing, check it: `gh run list -R
-  liborseda/evip -L 3` (the API works from cloud sessions). The push that
-  added the workflow started no run; if a push shows none, start one with
-  `gh workflow run ci.yml -R liborseda/evip --ref main`.
+- CI (`.github/workflows/ci.yml`): the tests against the built wheel on
+  Python 3.10 with the minimum versions declared in `pyproject.toml` (keep the
+  two in step) and on 3.15 with the latest, plus ruff and the notebooks. It
+  runs on pushes to `main` and on pull requests, but pushes from cloud
+  sessions start no run (seen twice on 2026-12-10). So after pushing, start
+  one and check it (the API works from cloud sessions):
+  `gh workflow run ci.yml -R liborseda/evip --ref main`, then
+  `gh run list -R liborseda/evip -L 3`.
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
