@@ -17,10 +17,11 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   markdown as `{{expr:format}}` fields, which the build evaluates in the
   kernel, never as typed numbers. Then `sphinx-build -W docs docs/_build/html`.
 - `.github/workflows/docs.yml` builds on pushes, pull requests and dispatch,
-  and publishes from `main` to GitHub Pages. The deploy job needs Pages
-  turned on with Settings, Pages, Source: GitHub Actions (the user's step;
-  until then it fails with 404 "Ensure GitHub Pages has been enabled").
-  Re-run with `gh workflow run docs.yml -R liborseda/evip --ref main`.
+  and publishes from `main` to GitHub Pages (Settings, Pages, Source: GitHub
+  Actions; turned on 2026-12-12, first deploy that day). Re-run with
+  `gh workflow run docs.yml -R liborseda/evip --ref main`. The session's
+  network cannot open liborseda.github.io: check a deploy in the job log
+  ("Reported success!").
 
 ## Upstream fixes for evir
 - `upstream/evir/`: fixes for evir 1.7-4's R code, one diff per bug in
