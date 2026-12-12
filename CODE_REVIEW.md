@@ -45,7 +45,7 @@ P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15; in round 3
 P2-8 (CI) and, in round 4 (below), P2-5, P2-9, P2-10 and P3-12. Each fixed
 item starts with a note on what was done.
 **Open:** none. P3-11 and P3-14 are kept on purpose (notes there). The version
-number (P2-6) is for the first release.
+number (P2-6) stayed 0.0.1 for the first release (PyPI, 2026-12-12).
 
 ## Round 4: the remaining items (2026-12-10)
 

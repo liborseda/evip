@@ -93,12 +93,16 @@ typed numbers).
   in `src/evip/__init__.py` (`__version__`); the user chose 0.0.1 for the
   first release. PyPI only accepts a run on the tag `v<version>`; a version
   can never be uploaded twice, so try TestPyPI first.
-- Steps: TestPyPI `gh workflow run release.yml -R liborseda/evip -f
-  repository=testpypi`, check `pip install -i https://test.pypi.org/simple/
-  --extra-index-url https://pypi.org/simple/ evip==<version>`; then, with the
-  user's go-ahead, tag `v<version>`, push the tag and run
-  `gh workflow run release.yml -R liborseda/evip --ref v<version> -f
-  repository=pypi` (a tag pushed from a cloud session starts no run itself).
+- **0.0.1 was released on 2026-12-12** (tag `v0.0.1` at 06f5c43). Next
+  release: bump `__version__`, push, then the user publishes a GitHub release
+  with a new tag `v<version>` on `main`; that starts `release.yml`, whose
+  `pypi` job waits for the user's approval in the Actions tab (a required
+  reviewer on the environment). Tag pushes from cloud sessions fail ("remote
+  end hung up"), and this session's network cannot download from
+  test-files.pythonhosted.org, so the TestPyPI route (`gh workflow run
+  release.yml -R liborseda/evip -f repository=testpypi`, from `main`) can
+  upload but not be test-installed here. After the upload, check
+  `curl -s https://pypi.org/pypi/evip/json` and install it in a clean venv.
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
