@@ -1,0 +1,22 @@
+B19: pot() starts mu where the starting xi and sigma give the observed rate
+
+mu started at 0 whatever the data. Far from 0 that start is so poor that
+Nelder-Mead stops at a wrong solution and reports success:
+pot(danish + 1000, threshold = 1005) gave xi = -0.56 against 0.63 for
+pot(danish, threshold = 5), the same model for shifted data. The point
+process puts the exceedance rate of u at (1 + xi (u - mu)/sigma)^(-1/xi),
+so mu0 = u - sigma0 (rate^(-xi0) - 1)/xi0 matches the observed rate.
+
+diff --git a/R/potpp.R b/R/potpp.R
+index a4be152..081f44d 100644
+--- a/R/potpp.R
++++ b/R/potpp.R
+@@ -97,7 +97,7 @@ function(data, threshold = NA, nextremes = NA, run = NA,
+     extra <- ((length(exceedances)/span)^( - shape0) - 1)/shape0
+     betahat <- 0.5 * xbar * (((xbar * xbar)/s2) + 1)
+     scale0 <- betahat/(1 + shape0 * extra)
+-    loc0 <- 0
++    loc0 <- threshold - scale0 * extra
+     theta <- c(shape0, scale0, loc0)
+     negloglik <- function(theta, exceedances, threshold, span)
+     {

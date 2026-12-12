@@ -1,0 +1,24 @@
+B1: delta-method cross term uses betahat, not betavar (gpd.q, quant)
+
+diff --git a/R/pot.R b/R/pot.R
+index d1983f5..045bbbb 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -120,7 +120,7 @@ function(x, pp, ci.type = c("likelihood","wald"), ci.p = 0.95,
+ 	covar <- varcov[1, 2]/scaling
+ 	term1 <- betavar * (gfunc(a, xihat))^2
+ 	term2 <- xivar * (betahat^2) * (gfunc.deriv(a, xihat))^2
+-	term3 <- 2 * covar * betavar * gfunc(a, xihat) * gfunc.deriv(a, xihat)
++	term3 <- 2 * covar * betahat * gfunc(a, xihat) * gfunc.deriv(a, xihat)
+ 	qvar <- term1 + term2 + term3
+ 	if(qvar < 0) stop("Negative estimate of quantile variance")
+ 	qse <- scaling * sqrt(qvar)
+@@ -382,7 +382,7 @@ function(data, p = 0.99, models = 30, start = 15, end = 500,
+ 	    ( - (a^( - xihat) - 1)/xihat - a^( - xihat) * logb(a)) / xihat
+ 	term1 <- betavar * (gfunc(a, xihat))^2
+ 	term2 <- xivar * (betahat^2) * (gfunc.deriv(a, xihat))^2
+-	term3 <- 2 * covar * betavar * gfunc(a, xihat) * gfunc.deriv(a, xihat)
++	term3 <- 2 * covar * betahat * gfunc(a, xihat) * gfunc.deriv(a, xihat)
+ 	qvar <- term1 + term2 + term3
+ 	if(min(qvar) < 0)
+ 	    stop(paste("Conditioning problems lead to estimated negative",

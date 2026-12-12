@@ -1,0 +1,25 @@
+B14: quant's tail probability uses the actual number of exceedances
+
+With ties at the threshold gpd() fits more exceedances than requested, but
+quant() used the requested number in the tail probability k/n.
+
+diff --git a/R/pot.R b/R/pot.R
+index 045bbbb..1794e73 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -358,13 +358,13 @@ function(data, p = 0.99, models = 30, start = 15, end = 500,
+     {
+ 	out <- gpd(data = data, nextremes = nex, information = "expected")
+ 	c(out$threshold, out$par.ests[1], out$par.ests[2],
+-          out$varcov[1, 1], out$varcov[2, 2], out$varcov[1, 2])
++          out$varcov[1, 1], out$varcov[2, 2], out$varcov[1, 2], out$n.exceed)
+     }
+     mat <- apply(as.matrix(exceed), 1, gpd.dummy, data = data)
+     thresh <- mat[1,  ]
+     xihat <- mat[2,  ]
+     betahat <- mat[3,  ]
+-    lambda <- length(data)/exceed
++    lambda <- length(data)/mat[7,  ]
+     a <- lambda * (1 - p)
+     gfunc <- function(a, xihat) (a^( - xihat) - 1) / xihat
+     qest <- thresh + betahat * gfunc(a, xihat)

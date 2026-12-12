@@ -1,0 +1,28 @@
+B7: rlevel.gev() solves for the profile-likelihood interval
+
+The return level was profiled on the fixed grid v * (0.5, ..., 4.5), each
+point optimised from the same start (0.01, sqrt(6 var)/pi) with the default
+tolerance, and the interval read off a spline: points fell far below the
+profile, and the interval was truncated (River Nidd, 100-block level:
+280.1 - 815.9 against 275.5 - 1925.3, confirmed by a brute-force profile).
+The endpoints are now solved by uniroot, each profile point optimised from
+the fit with reltol 1e-12; the plot is unchanged.
+
+diff --git a/R/bmax.R b/R/bmax.R
+index 6faf771..a757bc1 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -191,8 +191,11 @@ function(out, k.blocks = 20, add = FALSE, ...)
+ 	    abline(v = v)
+ 	    lines(smth)
+ 	}
+-        ind <- smth$y > overallmax - aalpha/2
+-	ci <- range(smth$x[ind])
++	prof <- function(rli)
++	    - optim(c(xi, sigma), parloglik, hessian = FALSE,
++	            control = list(reltol = 1e-12, maxit = 5000), tmp = data,
++	            pp = pp, rli = rli)$value
++	ci <- .profile.ci(prof, v, overallmax, 0.95, sigma)
+ 	if(add) {
+ 	    abline(h = ci[1], lty = 2, col = 2)
+ 	    abline(h = ci[2], lty = 2, col = 2)

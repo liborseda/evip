@@ -1,0 +1,18 @@
+B9: plot.potd() tests the class of the times, not of the fit
+
+inherits(x, "date") tested the potd object, so times of class "date" or
+"dates" (chron) fell through to diff().
+
+diff --git a/R/potpp.R b/R/potpp.R
+index 0bb02c4..a4be152 100644
+--- a/R/potpp.R
++++ b/R/potpp.R
+@@ -5,7 +5,7 @@ function(x, ...)
+     n <- length(as.numeric(rawdata))
+     times <- attributes(rawdata)$times
+     if(is.character(times) || inherits(times, "POSIXt") ||
+-       inherits(x, "date") || inherits(x, "dates")) {
++       inherits(times, "date") || inherits(times, "dates")) {
+         times <- as.POSIXlt(times)
+         gaps <- as.numeric(difftime(times[2:n], times[1:(n-1)],
+             units = "days")) * x$intensity

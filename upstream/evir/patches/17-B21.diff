@@ -1,0 +1,35 @@
+B21: the logistic dependence function on the log scale
+
+V(x, y) = (x^(-1/alpha) + y^(-1/alpha))^alpha underflows for small alpha:
+p12 became p1 + p2 and conditional probabilities exceeded 1 (BMW and
+Siemens losses with alpha = 0.005: P(X > x | Y > y) = 2.59). V is now
+computed on the log scale, and p12 is kept within [0, min(p1, p2)].
+
+diff --git a/R/bvpot.R b/R/bvpot.R
+index 1ef4720..7b9d9a2 100644
+--- a/R/bvpot.R
++++ b/R/bvpot.R
+@@ -16,7 +16,14 @@ function(data1 = NA, data2 = NA, u1 = NA, u2 = NA, ne1 = NA,
+     Kfunc <- function(y, u, lambda, xi, sigma)
+         -lambda^(-xi) * (sigma^-1) * (Zfunc(y, u, lambda, xi, sigma))^(1 - xi)
+     Vfunc <- function(x, y, alpha)
+-        (x^(-1/alpha) + y^(-1/alpha))^alpha
++    {
++        # (x^(-1/alpha) + y^(-1/alpha))^alpha on the log scale: the powers
++        # underflow for small alpha
++        a <- -logb(x)/alpha
++        b <- -logb(y)/alpha
++        m <- pmax(a, b)
++        exp(alpha * (m + logb(exp(a - m) + exp(b - m))))
++    }
+     Vfunc1 <- function(x, y, alpha)
+         -x^(-(1/alpha) - 1) * (x^(-1/alpha) + y^(-1/alpha))^(alpha - 1)
+     Vfunc2 <- function(x, y, alpha)
+@@ -144,6 +151,7 @@ function(out, x, y)
+     p1 <- as.numeric(1/z1)
+     p2 <- as.numeric(1/z2)
+     p12 <- as.numeric(p1 + p2 - Vfuncf(z1, z2, out$alpha))
++    p12 <- min(max(p12, 0), p1, p2)
+     
+     cat("Thresholds:", out$u1, out$u2, "\n")
+     cat("Extreme levels of interest (x,y):", x, y, "\n")

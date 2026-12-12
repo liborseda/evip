@@ -1,0 +1,31 @@
+B11: the fits run to reltol = 1e-12 unless control says otherwise
+
+R's default tolerance (1e-8) stops Nelder-Mead short of the maximum: for
+danish above 10, xi = 0.496806 against the maximum-likelihood 0.496985.
+
+diff --git a/R/second.R b/R/second.R
+index dc5ed69..b7aae75 100644
+--- a/R/second.R
++++ b/R/second.R
+@@ -61,15 +61,18 @@ function(data, ne)
+ }
+ 
+ ".optim.scaled" <- 
+-function(start, fn, scale, ...)
++function(start, fn, scale, ..., control = list())
+ {
+     # optim(start, fn, hessian = TRUE, ...) with each parameter measured from
+     # its start in units of scale (1 for a shape, the scale parameter for a
+     # scale or location): Nelder-Mead's first simplex and optimHess's step
+     # are then 0.1 and 0.001 units in every direction, so that the fit does
+-    # not depend on where the data lie or on their units.
++    # not depend on where the data lie or on their units. Unless control
++    # says otherwise, it runs to reltol = 1e-12: R's default (1e-8) stops
++    # short of the maximum.
++    control <- modifyList(list(reltol = 1e-12, maxit = 5000), control)
+     fit <- optim(rep(0, length(start)), function(u, ...) fn(start + u * scale, ...),
+-                 hessian = TRUE, ...)
++                 hessian = TRUE, ..., control = control)
+     fit$par <- start + fit$par * scale
+     fit$hessian <- fit$hessian / outer(scale, scale)
+     fit

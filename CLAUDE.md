@@ -17,9 +17,19 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   markdown as `{{expr:format}}` fields, which the build evaluates in the
   kernel, never as typed numbers. Then `sphinx-build -W docs docs/_build/html`.
 - `.github/workflows/docs.yml` builds on pushes, pull requests and dispatch,
-  and publishes from `main` to GitHub Pages (Settings, Pages, Source: GitHub
-  Actions). Pushes from cloud sessions start no run: `gh workflow run docs.yml
-  -R liborseda/evip --ref main`.
+  and publishes from `main` to GitHub Pages. The deploy job needs Pages
+  turned on with Settings, Pages, Source: GitHub Actions (the user's step;
+  until then it fails with 404 "Ensure GitHub Pages has been enabled").
+  Re-run with `gh workflow run docs.yml -R liborseda/evip --ref main`.
+
+## Upstream fixes for evir
+- `upstream/evir/`: fixes for evir 1.7-4's R code, one diff per bug in
+  `patches/` (B1–B22, plus `ES`) and all in
+  `evir-1.7-4-fixes.diff`; `REPORT.md` for the maintainer (Bernhard Pfaff);
+  `check_fixes.R [library]` checks each fix independently (CRAN 1.7-4: 0 of
+  22 pass; patched: 25 of 25). Made 2026-12-12 on a `fixes` branch of a
+  `cran/evir` clone (one commit per diff); `R CMD check` of the patched
+  package is OK. The user sends the report; it has not been sent yet.
 
 ## Policy (decided by the user)
 - Fix evir bugs **by default**; `legacy=True` reproduces evir exactly.
@@ -94,11 +104,12 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   Linux with Python 3.10 and the minimum versions declared in `pyproject.toml`
   (keep the two in step), and with 3.15 and the latest on Linux, macOS and
   Windows; ruff and mypy on Linux (the guides run in `docs.yml`). It
-  runs on pushes to `main` and on pull requests, but pushes from cloud
-  sessions start no run (seen twice on 2026-12-10). So after pushing, start
-  one and check it (the API works from cloud sessions):
-  `gh workflow run ci.yml -R liborseda/evip --ref main`, then
-  `gh run list -R liborseda/evip -L 3`.
+  runs on pushes to `main` and on pull requests; pushes from cloud sessions
+  started no run on 2026-12-10 but did on 2026-12-12. After pushing, check
+  `gh run list -R liborseda/evip -L 3` and only if no run appeared start one:
+  `gh workflow run ci.yml -R liborseda/evip --ref main`. Branch and tag pushes
+  and deletions from cloud sessions fail ("remote end hung up"): work on
+  `main`, and leave tags to the user.
 
 ## Releasing
 - `.github/workflows/release.yml` builds, `twine check`s, tests the wheel and

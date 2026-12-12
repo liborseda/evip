@@ -1,0 +1,18 @@
+riskmeasures(): the expected shortfall is Inf for xi >= 1
+
+The expected shortfall does not exist (is infinite) for xi >= 1, where the
+formula (q + beta - xi u)/(1 - xi) gave a meaningless, often negative,
+number.
+
+diff --git a/R/pot.R b/R/pot.R
+index 58f33b6..34fcbbc 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -481,6 +481,7 @@ function(x, p)
+     }
+     q <- quant(p, xihat, betahat, u, lambda)
+     es <- short(p, xihat, betahat, u, lambda)
++    if(xihat >= 1) es[] <- Inf
+     rtn <- cbind(p, quantile = q, sfall = es)
+     row.names(rtn) <- NULL
+     rtn

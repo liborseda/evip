@@ -1,0 +1,33 @@
+B12: hill(option = "quantile") uses the full sample size
+
+The Hill quantile X_(k) (n (1 - p) / k)^(-xi) needs n, the sample size, but
+hill() used the number of positive observations, which gives wrong tail
+probabilities for data with zeros or negatives (returns, for example).
+
+diff --git a/R/eda.R b/R/eda.R
+index ebe3b75..50f7aaa 100644
+--- a/R/eda.R
++++ b/R/eda.R
+@@ -98,10 +98,11 @@ function(data, option = c("alpha","xi","quantile"), start = 15, end = NA,
+     option <- match.arg(option)
+     if((option == "quantile") && (is.na(p)))
+         stop("Input a value for the probability p")
+-    if((option == "quantile") && (p < 1 - start/n)) {
++    ntot <- sum(!is.na(data))
++    if((option == "quantile") && (p < 1 - start/ntot)) {
+ 	cat("Graph may look strange !! \n\n")
+ 	cat(paste("Suggestion 1: Increase `p' above",
+-                  format(signif(1 - start/n, 5)), "\n"))
++                  format(signif(1 - start/ntot, 5)), "\n"))
+ 	cat(paste("Suggestion 2: Increase `start' above ",
+                   ceiling(length(data) * (1 - p)), "\n"))
+     }
+@@ -113,7 +114,7 @@ function(data, option = c("alpha","xi","quantile"), start = 15, end = NA,
+     y <- switch(option,
+ 	    alpha = alphahat,
+ 	    xi = xihat,
+-	    quantile = ordered * ((n * (1 - p))/k)^(-1/alphahat))
++	    quantile = ordered * ((ntot * (1 - p))/k)^(-1/alphahat))
+     ses <- y/sqrt(k)
+     if(is.na(end)) end <- n
+     x <- trunc(seq(from = min(end, n), to = min(start, n)))

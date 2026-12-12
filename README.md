@@ -128,6 +128,10 @@ Reference outputs come from R itself: `tests/reference/generate_reference.R`
 (needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,
 which are committed, so the tests need no R.
 
+[`upstream/evir/`](https://github.com/liborseda/evip/tree/main/upstream/evir)
+has the fixes as patches to evir's own R code, with a report for its
+maintainer and a script that checks each fix.
+
 The datasets were produced by `scripts/convert_datasets.py` from evir's
 `data/*.rda`, and the tests check them bit-for-bit against a dump made by R
 itself (`tests/reference/dump_datasets.R`).

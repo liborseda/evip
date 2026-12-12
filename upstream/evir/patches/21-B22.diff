@@ -1,0 +1,47 @@
+B22: gev(), gpd() and pot() warn when xi < -0.5
+
+There the maximum-likelihood estimator is not regular (Smith 1985), so the
+standard errors, which were reported without comment, are not valid.
+
+diff --git a/R/bmax.R b/R/bmax.R
+index a757bc1..ff334b3 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -53,6 +53,9 @@ function(data, block = NA, ...)
+     if(fit$convergence)
+         warning("optimization may not have succeeded")
+     par.ests <- fit$par
++    if(par.ests[1] < -0.5)
++        warning("xi < -0.5: the maximum-likelihood estimator is not regular, ",
++                "so the standard errors are not valid")
+     varcov <- solve(fit$hessian)
+     par.ses <- sqrt(diag(varcov))
+     out <- list(n.all = n.all, n = n, data = data, block = block, par.ests
+diff --git a/R/pot.R b/R/pot.R
+index 34fcbbc..6fe44ea 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -39,6 +39,9 @@ function(data, threshold = NA, nextremes = NA, method = c("ml","pwm"),
+         if(fit$convergence)
+             warning("optimization may not have succeeded")
+         par.ests <- fit$par
++        if(par.ests[1] < -0.5)
++            warning("xi < -0.5: the maximum-likelihood estimator is not regular, ",
++                    "so the standard errors are not valid")
+         converged <- fit$convergence
+         nllh.final <- fit$value
+         information <- match.arg(information)
+diff --git a/R/potpp.R b/R/potpp.R
+index f692c98..38437dd 100644
+--- a/R/potpp.R
++++ b/R/potpp.R
+@@ -125,6 +125,9 @@ function(data, threshold = NA, nextremes = NA, run = NA,
+     if(fit$convergence)
+         warning("optimization may not have succeeded")
+     par.ests <- fit$par
++    if(par.ests[1] < -0.5)
++        warning("xi < -0.5: the maximum-likelihood estimator is not regular, ",
++                "so the standard errors are not valid")
+     varcov <- solve(fit$hessian)
+     par.ses <- sqrt(diag(varcov))   
+     beta <- par.ests[2] + par.ests[1] * (threshold - par.ests[3])

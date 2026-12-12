@@ -1,0 +1,91 @@
+B2: d/p/q/r for the GEV and GPD at xi = 0 and outside the support
+
+xi = 0 divided by zero (NaN); it now gives the Gumbel and exponential
+limits. Outside the support the densities are 0 and the distribution
+functions 0 or 1 (pgev was NaN below the lower endpoint, dgpd positive
+below the threshold, pgpd negative there). Inside the support and for
+xi != 0 the results are unchanged bit for bit, and rgev/rgpd draw the same
+stream.
+
+diff --git a/R/gevgpd.R b/R/gevgpd.R
+index 802bca3..78883eb 100644
+--- a/R/gevgpd.R
++++ b/R/gevgpd.R
+@@ -2,48 +2,68 @@
+ function(x, xi = 1, mu = 0, sigma = 1)
+ {
+ 	tmp <- (1 + (xi * (x - mu))/sigma)
+-	(as.numeric(tmp > 0) * (tmp^(-1/xi - 1) * exp( - tmp^(-1/xi))))/
+-		sigma
++	zero <- rep_len(xi == 0, max(length(tmp), length(xi)))
++	z <- (x - mu)/sigma
++	ifelse(zero, exp( - z - exp( - z))/sigma,
++	       ifelse(tmp > 0, (tmp^(-1/xi - 1) * exp( - tmp^(-1/xi)))/sigma, 0))
+ }
+ 
+ "dgpd" <- 
+ function(x, xi, mu = 0, beta = 1)
+ {
+-	(beta^(-1)) * (1 + (xi * (x - mu))/beta)^((-1/xi) - 1)
++	z <- (x - mu)/beta
++	tmp <- (1 + (xi * (x - mu))/beta)
++	zero <- rep_len(xi == 0, max(length(tmp), length(xi)))
++	ifelse(z >= 0 & (zero | tmp > 0),
++	       ifelse(zero, exp( - z)/beta,
++		      (beta^(-1)) * tmp^((-1/xi) - 1)), 0)
+ }
+ 
+ "pgev" <- 
+ function(q, xi = 1, mu = 0, sigma = 1)
+ {
+-	exp( - (1  + (xi * (q - mu))/sigma)^(-1 /xi))
++	tmp <- (1  + (xi * (q - mu))/sigma)
++	zero <- rep_len(xi == 0, max(length(tmp), length(xi)))
++	exp( - ifelse(zero, exp( - (q - mu)/sigma), pmax(tmp, 0)^(-1 /xi)))
+ }
+ 
+ "pgpd" <- 
+ function(q, xi, mu = 0, beta = 1)
+ {
+-	(1  - (1  + (xi * (q - mu))/beta)^(-1 /xi))
++	q <- pmax(q, mu)
++	tmp <- (1  + (xi * (q - mu))/beta)
++	zero <- rep_len(xi == 0, max(length(tmp), length(xi)))
++	(1  - ifelse(zero, exp( - (q - mu)/beta), pmax(tmp, 0)^(-1 /xi)))
+ }
+ 
+ "qgev" <- 
+ function(p, xi = 1, mu = 0, sigma = 1)
+ {
+-	mu + (sigma/xi) * (( - logb(p))^( - xi) - 1)
++	zero <- rep_len(xi == 0, max(length(p), length(xi), length(mu), length(sigma)))
++	ifelse(zero, mu - sigma * logb( - logb(p)),
++	       mu + (sigma/xi) * (( - logb(p))^( - xi) - 1))
+ }
+ 
+ "qgpd" <- 
+ function(p, xi, mu = 0, beta = 1)
+ {
+-	mu + (beta/xi) * ((1 - p)^( - xi) - 1)
++	zero <- rep_len(xi == 0, max(length(p), length(xi), length(mu), length(beta)))
++	ifelse(zero, mu - beta * log1p( - p),
++	       mu + (beta/xi) * ((1 - p)^( - xi) - 1))
+ }
+ 
+ "rgev" <- 
+ function(n, xi = 1, mu = 0, sigma = 1)
+ {
+-	mu - (sigma * (1 - ( - logb(runif(n)))^( - xi)))/xi
++	u <- runif(n)
++	ifelse(rep_len(xi == 0, n), mu - sigma * logb( - logb(u)),
++	       mu - (sigma * (1 - ( - logb(u))^( - xi)))/xi)
+ }
+ 
+ "rgpd" <- 
+ function(n, xi, mu = 0, beta = 1)
+ {
+-	mu + (beta/xi) * ((1 - runif(n))^( - xi) - 1)
++	u <- runif(n)
++	ifelse(rep_len(xi == 0, n), mu - beta * log1p( - u),
++	       mu + (beta/xi) * ((1 - u)^( - xi) - 1))
+ }

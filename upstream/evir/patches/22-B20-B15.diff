@@ -1,0 +1,83 @@
+B20, B15: fit each parameter from its start in units of its scale
+
+Nelder-Mead's first simplex steps by 0.1 times the largest parameter in
+every direction, and optimHess by 1e-3, whatever the parameters' scales,
+so the fits depended on where the data lie and on their units: the
+20-day maxima of Siemens returns gave xi = 0.147, the same maxima + 1000
+xi = 0.101 (reported as converged), and in units of 1e-3 the fit stayed at
+its start; pot(danish + 1000, threshold = 1005) gave xi = -0.56 against
+0.63 for pot(danish, threshold = 5). The absolute Hessian step also gave
+wrong standard errors for small parameters (B15). gev(), gumbel(), gpd()
+and pot() now optimise over (par - start)/scale (.optim.scaled), with
+scale 1 for xi and the starting scale parameter for sigma, beta and mu.
+
+diff --git a/R/bmax.R b/R/bmax.R
+index ff334b3..5e41130 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -49,7 +49,7 @@ function(data, block = NA, ...)
+        	}
+        	out
+     }
+-    fit <- optim(theta, negloglik, hessian = TRUE, ..., tmp = data)
++    fit <- .optim.scaled(theta, negloglik, c(1, sigma0, sigma0), ..., tmp = data)
+     if(fit$convergence)
+         warning("optimization may not have succeeded")
+     par.ests <- fit$par
+@@ -97,7 +97,7 @@ function(data, block = NA, ...)
+ 		}
+ 		out
+ 	}
+-        fit <- optim(theta, negloglik, hessian = TRUE, ..., tmp = data)
++        fit <- .optim.scaled(theta, negloglik, c(sigma0, sigma0), ..., tmp = data)
+         if(fit$convergence)
+             warning("optimization may not have succeeded")
+ 	par.ests <- fit$par
+diff --git a/R/pot.R b/R/pot.R
+index 6fe44ea..1743189 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -35,7 +35,7 @@ function(data, threshold = NA, nextremes = NA, method = c("ml","pwm"),
+ 	    }
+ 	    f
+ 	}
+-        fit <- optim(theta, negloglik, hessian = TRUE, ..., tmp = excess)
++        fit <- .optim.scaled(theta, negloglik, c(1, beta0), ..., tmp = excess)
+         if(fit$convergence)
+             warning("optimization may not have succeeded")
+         par.ests <- fit$par
+diff --git a/R/potpp.R b/R/potpp.R
+index 38437dd..65be356 100644
+--- a/R/potpp.R
++++ b/R/potpp.R
+@@ -120,7 +120,7 @@ function(data, threshold = NA, nextremes = NA, run = NA,
+ 	}
+ 	f
+     }
+-    fit <- optim(theta, negloglik, hessian = TRUE, ..., exceedances =
++    fit <- .optim.scaled(theta, negloglik, c(1, scale0, scale0), ..., exceedances =
+                  exceedances, threshold = threshold, span = span)
+     if(fit$convergence)
+         warning("optimization may not have succeeded")
+diff --git a/R/second.R b/R/second.R
+index 35ff4cb..dc5ed69 100644
+--- a/R/second.R
++++ b/R/second.R
+@@ -60,3 +60,17 @@ function(data, ne)
+ 	thresholds[indices]
+ }
+ 
++".optim.scaled" <- 
++function(start, fn, scale, ...)
++{
++    # optim(start, fn, hessian = TRUE, ...) with each parameter measured from
++    # its start in units of scale (1 for a shape, the scale parameter for a
++    # scale or location): Nelder-Mead's first simplex and optimHess's step
++    # are then 0.1 and 0.001 units in every direction, so that the fit does
++    # not depend on where the data lie or on their units.
++    fit <- optim(rep(0, length(start)), function(u, ...) fn(start + u * scale, ...),
++                 hessian = TRUE, ...)
++    fit$par <- start + fit$par * scale
++    fit$hessian <- fit$hessian / outer(scale, scale)
++    fit
++}

@@ -1,0 +1,23 @@
+B4: exindex() leaves out the chronologically first and last blocks
+
+The block size r for calendar blocks is the mean length of all blocks but
+the first and last, which were taken in the string order of the
+paste(year, period) keys. Numeric keys sort chronologically.
+
+diff --git a/R/eda.R b/R/eda.R
+index 7706914..a5f721c 100644
+--- a/R/eda.R
++++ b/R/eda.R
+@@ -36,9 +36,9 @@ function(data, block, start = 5, end = NA, reverse = FALSE,
+             quart[quart %in% 9:11] <- 3
+         }
+         grouping <- switch(block,
+-            semester = paste(times$year, sem),
+-            quarter = paste(times$year, quart),
+-            month = paste(times$year, times$mon),
++            semester = 2 * times$year + sem,
++            quarter = 4 * times$year + quart,
++            month = 12 * times$year + times$mon,
+             year = times$year,
+             stop("unknown time period"))
+         b.lengths <- as.numeric(tapply(data, grouping, length))

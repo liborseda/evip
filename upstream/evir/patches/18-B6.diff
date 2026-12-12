@@ -1,0 +1,82 @@
+B6: gpd.q() and gpd.sfall() solve for the profile-likelihood interval
+
+The interval was read off a spline through like.num profile points from
+the threshold to the right edge of the plot, so it was cut off at the plot
+edge and limited by the grid: for danish, u = 10, the expected shortfall
+at 0.999 had the upper limit 394.9 (= 1.5 * max(data)) against 1001.5.
+The endpoints are now solved by uniroot (.profile.ci); the plot of the
+profile is unchanged.
+
+diff --git a/R/pot.R b/R/pot.R
+index 8b2d1c0..58f33b6 100644
+--- a/R/pot.R
++++ b/R/pot.R
+@@ -86,6 +86,38 @@ function(data, threshold = NA, nextremes = NA, method = c("ml","pwm"),
+     out
+ }
+ 
++".profile.ci" <- 
++function(prof, est, lmax, level, step, lower.limit = -Inf)
++{
++    # The profile-likelihood interval at level: the points where prof()
++    # crosses max(lmax, prof(est)) - qchisq(level, 1)/2, each bracketed by
++    # steps of step * 2^j away from est and solved by uniroot. A side still
++    # above the cut-off at lower.limit ends there; one that never crosses it
++    # is infinite.
++    cut <- max(lmax, prof(est)) - qchisq(level, 1)/2
++    g <- function(z) {
++        v <- prof(z)
++        if(is.finite(v)) v - cut else -1e300
++    }
++    endpoint <- function(direction, limit) {
++        prev <- est
++        for(j in 0:59) {
++            z <- est + direction * step * 2^j
++            if(direction * (z - limit) >= 0) {
++                z <- limit + (est - limit) * 1e-9
++                if(g(z) >= 0) return(limit)
++            }
++            else if(g(z) >= 0) {
++                prev <- z
++                next
++            }
++            return(uniroot(g, sort(c(prev, z)), tol = 1e-10 * step)$root)
++        }
++        direction * Inf
++    }
++    as.numeric(c(endpoint(-1, lower.limit), endpoint(1, Inf)))
++}
++
+ "gpd.q" <- 
+ function(x, pp, ci.type = c("likelihood","wald"), ci.p = 0.95,
+          like.num = 50)
+@@ -174,8 +206,12 @@ function(x, pp, ci.type = c("likelihood","wald"), ci.p = 0.95,
+ 	cond <- !is.na(xp) & !is.na(parmax)
+ 	smth <- spline(xp[cond], parmax[cond], n = 200)
+ 	lines(smth, lty = 2, col = 2)
+-	ci <- smth$x[smth$y > overallmax - aalpha/2]
+-	out <- c(min(ci), q, max(ci))
++	prof <- function(xpi)
++	    - optim(theta, parloglik, method = "BFGS", hessian = FALSE,
++	            control = list(reltol = 1e-12), tmp = excess, a = a,
++	            threshold = threshold, xpi = xpi)$value
++	ci <- .profile.ci(prof, q, overallmax, ci.p, betahat, threshold)
++	out <- c(ci[1], q, ci[2])
+ 	names(out) <- c("Lower CI", "Estimate", "Upper CI")
+     }
+     out
+@@ -244,8 +280,12 @@ function(x, pp, ci.p = 0.95, like.num = 50)
+     cond <- !is.na(xp) & !is.na(parmax)
+     smth <- spline(xp[cond], parmax[cond], n = 200)
+     lines(smth, lty = 2, col = 2)
+-    ci <- smth$x[smth$y > overallmax - aalpha/2]
+-    out <- c(min(ci), s, max(ci))
++    prof <- function(xpi)
++        - optim(theta, parloglik, method = "BFGS", hessian = FALSE,
++                control = list(reltol = 1e-12), tmp = excess, a = a,
++                threshold = threshold, xpi = xpi)$value
++    ci <- .profile.ci(prof, s, overallmax, ci.p, betahat, threshold)
++    out <- c(ci[1], s, ci[2])
+     names(out) <- c("Lower CI", "Estimate", "Upper CI")
+     out
+ }

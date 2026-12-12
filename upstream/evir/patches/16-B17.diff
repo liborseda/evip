@@ -1,0 +1,104 @@
+B17: gpdbiv at xi = 0, and joint exceedance probabilities without cancellation
+
+The transform to unit Frechet margins divided by xi; at xi = 0 it is
+exp((y - u)/sigma)/lambda. interpret.gpdbiv() and the survival contours of
+plot.gpdbiv() computed P(X > x, Y > y) as 1 - F1 - F2 + F12, which loses
+digits far in the tails; it is p1 + p2 - V(Z1, Z2), with p = 1/Z.
+
+diff --git a/R/bvpot.R b/R/bvpot.R
+index 54cfdac..1ef4720 100644
+--- a/R/bvpot.R
++++ b/R/bvpot.R
+@@ -11,6 +11,7 @@ function(data1 = NA, data2 = NA, u1 = NA, u2 = NA, ne1 = NA,
+     data2 <- data2[ok]
+     
+     Zfunc <- function(y, u, lambda, xi, sigma)
++        if(xi == 0) (lambda^-1) * exp(pmax((y - u), 0)/sigma) else
+         (lambda^-1) * (1 + (xi * pmax((y - u), 0))/sigma)^(1/xi)
+     Kfunc <- function(y, u, lambda, xi, sigma)
+         -lambda^(-xi) * (sigma^-1) * (Zfunc(y, u, lambda, xi, sigma))^(1 - xi)
+@@ -130,35 +131,19 @@ function(data1 = NA, data2 = NA, u1 = NA, u2 = NA, ne1 = NA,
+ function(out, x, y)
+ {
+     Vfuncf <- out$dep.func
+-    newfunc <- function(x, y, alpha, u1, lambda1, xi1, sigma1, u2, lambda2,
+-	           xi2, sigma2, vfunc)
+-    {
+-        Zfunc <- function(y, u, lambda, xi, sigma)
+-	    (lambda^-1) * (1 + (xi * pmax((y - u), 0))/sigma)^(1/xi)
+-	1 - vfunc(Zfunc(x, u1, lambda1, xi1, sigma1), Zfunc(y, u2,
+-		  lambda2, xi2, sigma2), alpha)
+-    }
+-    marg <- function(x, u1, lambda1, xi1, sigma1)
+-    {
+-        1 - lambda1 * (1 + (xi1 * (x - u1))/sigma1)^(-1/xi1)
+-    }
+-    newfunc2 <- function(x, y, alpha, u1, lambda1, xi1, sigma1, u2, lambda2,
+-		    xi2, sigma2, marg, newfunc, vfunc)
+-    {
+-        1 - marg(x, u1, lambda1, xi1, sigma1) - marg(y, u2, lambda2, xi2,
+-        sigma2) + newfunc(x, y, alpha, u1, lambda1, xi1, sigma1, u2,
+-        lambda2, xi2, sigma2, vfunc)
+-    }
++    Zfunc <- function(y, u, lambda, xi, sigma)
++        if(xi == 0) (lambda^-1) * exp(pmax((y - u), 0)/sigma) else
++        (lambda^-1) * (1 + (xi * pmax((y - u), 0))/sigma)^(1/xi)
+     
+     if(out$u1 > x) stop("Point below x threshold")
+     if(out$u2 > y) stop("Point below y threshold")
+-    p1 <- 1 - marg(x, out$u1, out$lambda1, out$par.ests1[1], out$
+-		par.ests1[2])
+-    p2 <- 1 - marg(y, out$u2, out$lambda2, out$par.ests2[1], out$
+-		par.ests2[2])
+-    p12 <- newfunc2(x, y, out$alpha, out$u1, out$lambda1, out$par.ests1[1],
+-                    out$par.ests1[2], out$u2, out$lambda2, out$par.ests2[1],
+-                    out$par.ests2[2], marg, newfunc, Vfuncf)
++    # the marginal tails are 1/Z; P(X > x, Y > y) = p1 + p2 - V(Z1, Z2)
++    # directly, not as 1 - F1 - F2 + F12, which loses digits
++    z1 <- Zfunc(x, out$u1, out$lambda1, out$par.ests1[1], out$par.ests1[2])
++    z2 <- Zfunc(y, out$u2, out$lambda2, out$par.ests2[1], out$par.ests2[2])
++    p1 <- as.numeric(1/z1)
++    p2 <- as.numeric(1/z2)
++    p12 <- as.numeric(p1 + p2 - Vfuncf(z1, z2, out$alpha))
+     
+     cat("Thresholds:", out$u1, out$u2, "\n")
+     cat("Extreme levels of interest (x,y):", x, y, "\n")
+@@ -175,6 +160,7 @@ function(out, x, y)
+ function(x, extend = 1.1, n.contours = 15, ...)
+ {
+     Zfunc <- function(y, u, lambda, xi, sigma)
++        if(xi == 0) (lambda^-1) * exp(pmax((y - u), 0)/sigma) else
+         (lambda^-1) * (1 + (xi * pmax((y - u), 0))/sigma)^(1/xi)
+ 
+     joint <- function(xx, y, alpha, u1, lambda1, xi1, sigma1, u2, lambda2,
+@@ -183,16 +169,12 @@ function(x, extend = 1.1, n.contours = 15, ...)
+         1 - Vfunc(Zfunc(xx, u1, lambda1, xi1, sigma1),
+                   Zfunc(y, u2, lambda2, xi2, sigma2), alpha)
+     }
+-    marg <- function(xx, u1, lambda1, xi1, sigma1)
+-    {
+-        1 - lambda1 * (1 + (xi1 * (xx - u1))/sigma1)^(-1/xi1)
+-    }
+     survivor <- function(xx, y, alpha, u1, lambda1, xi1, sigma1, u2,
+-                    lambda2, xi2, sigma2, marg, joint, Vfunc)
++                    lambda2, xi2, sigma2, Vfunc)
+     {
+-	1 - marg(xx, u1, lambda1, xi1, sigma1) - marg(y, u2, lambda2,
+-	    xi2, sigma2) + joint(xx, y, alpha, u1, lambda1, xi1,
+-	    sigma1, u2, lambda2, xi2, sigma2, Vfunc)
++        z1 <- Zfunc(xx, u1, lambda1, xi1, sigma1)
++        z2 <- Zfunc(y, u2, lambda2, xi2, sigma2)
++        1/z1 + 1/z2 - Vfunc(z1, z2, alpha)
+     }
+     
+     xx <- seq(from = x$u1, to = extend * max(x$data1), length = 200)
+@@ -250,8 +232,7 @@ function(x, extend = 1.1, n.contours = 15, ...)
+                         lambda1 = x$lambda1, xi1 = x$par.ests1[1],
+                         sigma1 = x$par.ests1[2], u2 = x$u2, lambda2 =
+                         x$lambda2, xi2 = x$par.ests2[1], sigma2 =
+-                        x$par.ests2[2], marg = marg, joint = joint,
+-                        Vfunc = x$dep.func)
++                        x$par.ests2[2], Vfunc = x$dep.func)
+ 	    level.thresh <- x$lambda1 + x$lambda2 - (x$lambda1^(1/x$alpha) +
+                 x$lambda2^(1/x$alpha))^x$alpha
+ 	    contour(xx, y, z2, nlevels = n.contours, main = "Survival", ...)

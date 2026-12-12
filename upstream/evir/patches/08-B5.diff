@@ -1,0 +1,19 @@
+B5: hill() stops at the last positive observation
+
+hill() keeps only the positive data but limited end by length(data), so
+data with zeros or negatives gave NA rows for end beyond the positive
+count (and a start above it made the sweep run upwards).
+
+diff --git a/R/eda.R b/R/eda.R
+index a5f721c..ebe3b75 100644
+--- a/R/eda.R
++++ b/R/eda.R
+@@ -116,7 +116,7 @@ function(data, option = c("alpha","xi","quantile"), start = 15, end = NA,
+ 	    quantile = ordered * ((n * (1 - p))/k)^(-1/alphahat))
+     ses <- y/sqrt(k)
+     if(is.na(end)) end <- n
+-    x <- trunc(seq(from = min(end, length(data)), to = start))
++    x <- trunc(seq(from = min(end, n), to = min(start, n)))
+     y <- y[x]
+     ylabel <- option
+     yrange <- range(y)

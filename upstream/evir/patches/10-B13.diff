@@ -1,0 +1,19 @@
+B13: meplot(omit = ) omits exactly omit points
+
+The largest distinct value was already dropped (it has no excesses), so
+indexing 1:(nl - omit) dropped one point fewer than asked, and omit = 0
+appended an NA point.
+
+diff --git a/R/eda.R b/R/eda.R
+index 50f7aaa..625fe45 100644
+--- a/R/eda.R
++++ b/R/eda.R
+@@ -176,7 +176,7 @@ function(data, omit = 3, labels = TRUE, ...)
+     points <- points[-nl]
+     excess <- cumsum(rev(data))[n.excess] - n.excess * points
+     y <- excess/n.excess
+-    xx <- points[1:(nl-omit)] ; yy <- y[1:(nl-omit)]
++    xx <- points[1:(nl-1-omit)] ; yy <- y[1:(nl-1-omit)]
+     plot(xx, yy, xlab = "", ylab = "", ...)
+     if(labels) title(xlab = "Threshold", ylab = "Mean Excess")
+     invisible(list(x = xx, y = yy))

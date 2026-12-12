@@ -1,0 +1,36 @@
+B8: the GEV and Gumbel likelihoods exclude sigma = 0 and y = 0
+
+sigma = 0 or a point on the boundary of the support (y = 0) was accepted
+and gave log(0) or a division by zero (gev, gumbel, rlevel.gev).
+
+diff --git a/R/bmax.R b/R/bmax.R
+index bb786c8..6faf771 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -39,7 +39,7 @@ function(data, block = NA, ...)
+     negloglik <- function(theta, tmp)
+     {
+       	y <- 1 + (theta[1] * (tmp - theta[3]))/theta[2]
+-       	if((theta[2] < 0) || (min(y) < 0))
++       	if((theta[2] <= 0) || (min(y) <= 0))
+        	    out <- 1e+06
+        	else {
+        	    term1 <- length(tmp) * logb(theta[2])
+@@ -84,7 +84,7 @@ function(data, block = NA, ...)
+ 	negloglik <- function(theta, tmp)
+ 	{
+ 		y <- (tmp - theta[2])/theta[1]
+-		if(theta[1] < 0)
++		if(theta[1] <= 0)
+ 			out <- 1e+06
+ 		else {
+ 			term1 <- length(tmp) * logb(theta[1])
+@@ -159,7 +159,7 @@ function(out, k.blocks = 20, add = FALSE, ...)
+ 		mu <- rli + (theta[2] * (1 - ( - logb(1 - pp))^( - theta[
+ 			1])))/theta[1]
+ 		y <- 1 + (theta[1] * (tmp - mu))/theta[2]
+-		if((theta[2] < 0) | (min(y) < 0))
++		if((theta[2] <= 0) | (min(y) <= 0))
+ 			out <- 1e+06
+ 		else {
+ 			term1 <- length(tmp) * logb(theta[2])

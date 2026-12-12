@@ -1,0 +1,15 @@
+B3: gev() warns about a short final block, as gumbel() does
+
+diff --git a/R/bmax.R b/R/bmax.R
+index 50d0a3c..bb786c8 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -23,6 +23,8 @@ function(data, block = NA, ...)
+         }
+         else {
+             data <- as.numeric(data)
++            if(fg <- length(data) %% block)
++                warning(paste("final group contains only", fg, "observations"))
+             nblocks <- (length(data) %/% block) + 1
+             grouping <- rep(1:nblocks, rep(block, nblocks))[1:length(data)]
+             data <- tapply(data, grouping, max)

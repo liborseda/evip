@@ -1,0 +1,41 @@
+B18: pot() and decluster() sort data that are not in time order
+
+The span, the gaps and the clusters are taken from consecutive rows, so an
+unsorted times attribute silently gave results that depend on the row
+order (shuffled BMW exceedances: sigma and mu change). Such data are now
+sorted by time, with a warning.
+
+diff --git a/R/potpp.R b/R/potpp.R
+index 081f44d..f692c98 100644
+--- a/R/potpp.R
++++ b/R/potpp.R
+@@ -64,6 +64,12 @@ function(data, threshold = NA, nextremes = NA, run = NA,
+         span <- end - start
+     }
+     else {
++        o <- if(is.character(times)) order(as.POSIXct(times)) else order(times)
++        if(is.unsorted(o)) {
++            warning("data are not in time order: sorted by time")
++            data <- structure(as.numeric(data)[o], times = times[o])
++            times <- times[o]
++        }
+         start <- times[1]
+         end <- times[n]
+         span <- as.numeric(difftime(as.POSIXlt(times)[n],
+diff --git a/R/second.R b/R/second.R
+index d0089d9..35ff4cb 100644
+--- a/R/second.R
++++ b/R/second.R
+@@ -4,6 +4,12 @@ function(series, run = NA, picture = TRUE)
+     n <- length(as.numeric(series))
+     times <- attributes(series)$times
+     if(is.null(times)) stop("`series' must have a `times' attribute")
++    o <- if(is.character(times)) order(as.POSIXct(times)) else order(times)
++    if(is.unsorted(o)) {
++        warning("series is not in time order: sorted by time")
++        series <- structure(as.numeric(series)[o], times = times[o])
++        times <- times[o]
++    }
+     as.posix <- is.character(times) || inherits(times, "POSIXt") ||
+       inherits(times, "date") || inherits(times, "dates")
+     if(as.posix)

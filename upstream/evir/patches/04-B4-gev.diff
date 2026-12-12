@@ -1,0 +1,23 @@
+B4: gev() orders calendar blocks chronologically
+
+The groups were keyed by paste(year, period), which tapply() sorts as
+strings ("73 10" before "73 2"), so fit$data came out of time order.
+Numeric keys sort chronologically; the estimates do not change.
+
+diff --git a/R/bmax.R b/R/bmax.R
+index e4147d3..50d0a3c 100644
+--- a/R/bmax.R
++++ b/R/bmax.R
+@@ -14,9 +14,9 @@ function(data, block = NA, ...)
+                 quart[quart %in% 9:11] <- 3
+             }
+             grouping <- switch(block,
+-                semester = paste(times$year, sem),
+-                quarter = paste(times$year, quart),
+-                month = paste(times$year, times$mon),
++                semester = 2 * times$year + sem,
++                quarter = 4 * times$year + quart,
++                month = 12 * times$year + times$mon,
+                 year = times$year,
+                 stop("unknown time period"))
+             data <- tapply(data, grouping, max)

@@ -1,0 +1,21 @@
+B16: gpdbiv() refuses series of unequal length and drops NA pairs
+
+The two series are paired by position: unequal lengths were silently
+recycled, and one NA made the likelihood NA.
+
+diff --git a/R/bvpot.R b/R/bvpot.R
+index f9f9f74..54cfdac 100644
+--- a/R/bvpot.R
++++ b/R/bvpot.R
+@@ -4,6 +4,11 @@ function(data1 = NA, data2 = NA, u1 = NA, u2 = NA, ne1 = NA,
+ {
+     data1 <- as.numeric(data1)
+     data2 <- as.numeric(data2)
++    if(length(data1) != length(data2))
++        stop("data1 and data2 must have the same length")
++    ok <- !is.na(data1) & !is.na(data2)
++    data1 <- data1[ok]
++    data2 <- data2[ok]
+     
+     Zfunc <- function(y, u, lambda, xi, sigma)
+         (lambda^-1) * (1 + (xi * pmax((y - u), 0))/sigma)^(1/xi)
