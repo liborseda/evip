@@ -2,7 +2,7 @@
 
 * legacy=True must follow R's optimiser path: R's estimates and log-likelihood
   bit for bit, standard errors to 1e-14 (R and numpy invert the Hessian with
-  different LAPACKs).
+  different LAPACKs), on x86-64 Linux (conftest.assert_r).
 * the default mode must reach the optimum: compared with R run at
   reltol = 1e-14 (the likelihood is flat to ~1e-12 there, so estimates agree
   to ~1e-6; standard errors differ by the Hessian step, B15).

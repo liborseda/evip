@@ -410,6 +410,8 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
   (`bvpot.py:195-200`, `_LONG_DOUBLE`). On platforms where `np.longdouble` is
   64-bit (Windows, macOS arm64) the tests assert exactness unconditionally
   (*read*, unverified there). Mark them `skipif(not _LONG_DOUBLE)` or loosen.
+  **Fixed in round 5:** `conftest.assert_r`, exact on x86-64 Linux and to 1e-5
+  elsewhere; CI runs macOS and Windows.
 - `tests/test_bvpot.py:29` has an unused `request` argument.
 
 ### P2-8 No CI; declared minimum versions are untested (verified, S)
@@ -418,7 +420,7 @@ for `None`. Warn when `np.linalg.cond(H)` is above about 1e10.
 > Python 3.10 with the declared minimums (numpy 1.24.0, scipy 1.10.0, pandas
 > 2.0.0, matplotlib 3.7.0, pytest 7.0.0) and on 3.15 with the latest, where it
 > also runs ruff and executes the notebooks. Only x86-64 Linux: the legacy
-> tests are bit-exact there.
+> tests are bit-exact there. (Round 5 added macOS and Windows.)
 
 There is no `.github/`. `pyproject.toml` declares Python 3.10, numpy 1.24,
 scipy 1.10, pandas 2.0, matplotlib 3.7, but only Python 3.13 with current
@@ -536,11 +538,17 @@ is a GPL derived work), and a `[tool.ruff]` section. The `dev` extra pulls
 1. ~~P1-1 to P1-4, P2-1 to P2-4, P2-6, P2-7, most of P3~~ done.
 2. ~~P2-8, CI~~ done.
 3. ~~P2-5, P2-9, P2-10, P3-12~~ done (round 4).
+4. ~~CI on macOS and Windows~~ done (round 5): the legacy comparisons with R go
+   through `tests/conftest.py:assert_r`, exact on x86-64 Linux (80-bit long
+   double, glibc's libm) and to 1e-5 elsewhere, the gap measured with double
+   sums (7e-6, `gpdbiv` with Nelder–Mead at reltol 1e-14). On macos-26-arm64
+   and windows-2025, Python 3.15: 192 passed, 1 skipped (the long-double sum
+   test).
 
 ## Not covered
 
-No tests on Windows, macOS or ARM (the bit-exact legacy tests need x86-64). (Round 3 ran the declared minimum versions,
-re-executed the notebooks and re-ran the R generator.)
+No tests on Linux on ARM or with musl. (Round 3 ran the declared minimum
+versions, re-executed the notebooks and re-ran the R generator.)
 
 ---
 

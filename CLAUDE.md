@@ -65,11 +65,15 @@ typed numbers).
   floats) in `tests/reference/fixtures/`. Needs R + evir:
   `apt-get install -y r-base-core` then `R CMD INSTALL <evir clone>`. Each phase
   appends a section to that script (TZ=UTC, C collation are set at the top).
-- Tests: legacy == R bit for bit (`assert_array_equal`; standard errors and
-  Wald bounds to 1e-14, see the top of `docs/differences.md`), which needs
-  x86-64 like the fixtures; default checked against R with tight `control`
-  and/or independent brute-force calculations. Keep tolerances near the real
-  gap: a loose one hides a lost R-exact sum.
+- Tests: legacy == R bit for bit (standard errors and Wald bounds to 1e-14,
+  see the top of `docs/differences.md`); default checked against R with
+  tight `control` and/or independent brute-force calculations. Keep
+  tolerances near the real gap: a loose one hides a lost R-exact sum.
+- Compare values that pass through long double, libm or an optimiser with
+  R's via `conftest.assert_r`: exact (or the `rtol` given) on x86-64 Linux,
+  where the fixtures were made, and to `PORTABLE_RTOL` = 1e-5 elsewhere
+  (long double is double on Windows and macOS arm64). Data that evip only
+  selects or orders, and plain IEEE arithmetic, stay `assert_array_equal`.
 - Warnings fail the suite (`filterwarnings` in `pyproject.toml`): assert an
   expected one with `pytest.warns`, or filter it by its message on the test.
 - Run: `.venv/bin/pytest -q`, `.venv/bin/ruff check src tests scripts` and
@@ -77,8 +81,9 @@ typed numbers).
   The package ships `py.typed`: annotate public functions' returns (the
   d/p/q distribution functions stay unannotated: scalar in, scalar out).
 - CI (`.github/workflows/ci.yml`): the tests against the built wheel on
-  Python 3.10 with the minimum versions declared in `pyproject.toml` (keep the
-  two in step) and on 3.15 with the latest, plus ruff, mypy and the notebooks. It
+  Linux with Python 3.10 and the minimum versions declared in `pyproject.toml`
+  (keep the two in step), and with 3.15 and the latest on Linux, macOS and
+  Windows; ruff, mypy and the notebooks on Linux. It
   runs on pushes to `main` and on pull requests, but pushes from cloud
   sessions start no run (seen twice on 2026-12-10). So after pushing, start
   one and check it (the API works from cloud sessions):

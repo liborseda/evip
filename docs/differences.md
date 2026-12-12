@@ -5,11 +5,14 @@ takes `legacy=True` to reproduce evir exactly. Each entry is tested: against R
 output for the legacy path, and against an independent calculation for the
 fixed path. Bug ids refer to `PORT_PLAN.md` §3.
 
-"Exactly" means bit for bit on x86-64 (R sums in 80-bit long double, which
-evip reproduces), with two sources of last-digit differences: standard errors
-(numpy and R invert the Hessian with different LAPACKs) and normal quantiles in
-Wald-type bounds (scipy's `norm.ppf` and R's `qnorm` differ by a few ulps). The
-tests hold those to 1e-14.
+"Exactly" means bit for bit on x86-64 Linux, where the fixtures were made (R
+sums in 80-bit long double, which evip reproduces), with two sources of
+last-digit differences: standard errors (numpy and R invert the Hessian with
+different LAPACKs) and normal quantiles in Wald-type bounds (scipy's `norm.ppf`
+and R's `qnorm` differ by a few ulps). The tests hold those to 1e-14. Where
+long double is plain double (Windows, macOS on Apple silicon) the legacy
+results agree with R to about 1e-5: the sums round differently, and evir's
+Nelder–Mead takes a slightly different path from there.
 
 ## Implemented
 
