@@ -23,7 +23,7 @@ _PKG = "evip.data"
 
 @cache
 def _manifest() -> dict:
-    return json.loads(resources.files(_PKG).joinpath("manifest.json").read_text())
+    return json.loads(resources.files(_PKG).joinpath("manifest.json").read_text(encoding="utf-8"))
 
 
 def list_datasets() -> list[str]:
@@ -56,7 +56,7 @@ def load_dataset(name: str) -> pd.Series:
     """
     key = _canonical(name)
     info = _manifest()[key]
-    with resources.files(_PKG).joinpath(info["file"]).open("r") as fh:
+    with resources.files(_PKG).joinpath(info["file"]).open("r", encoding="utf-8") as fh:
         df = pd.read_csv(fh, dtype=str)
     # Python's float() parses the repr()-written values exactly, independent
     # of the pandas CSV float parser.

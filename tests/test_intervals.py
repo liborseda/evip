@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 import pytest
-from conftest import num, scalar
+from conftest import assert_r, num, scalar
 from scipy import optimize, stats
 
 from evip import load_dataset
@@ -39,8 +39,8 @@ def test_shape_legacy(fixture):
         out = shape(DATA[c["data"]](), legacy=True, **kw)
         np.testing.assert_array_equal(out["exceedances"], num(c["exceedances"]))
         np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
-        np.testing.assert_array_equal(out["shape"], num(c["shape"]))
-        np.testing.assert_array_equal(out["se"], num(c["se"]))
+        assert_r(out["shape"], num(c["shape"]))
+        assert_r(out["se"], num(c["se"]))
 
 
 def test_quant_legacy(fixture):
@@ -48,9 +48,9 @@ def test_quant_legacy(fixture):
         kw = {k: int(scalar(c[k])) for k in ("models", "start", "end")}
         out = quant(DATA[c["data"]](), p=scalar(c["p"]), legacy=True, **kw)
         np.testing.assert_array_equal(out["threshold"], num(c["threshold"]))
-        np.testing.assert_array_equal(out["qest"], num(c["qest"]))
+        assert_r(out["qest"], num(c["qest"]))
         for col in ("lower", "upper"):  # scipy's normal quantile is not R's qnorm
-            np.testing.assert_allclose(out[col], num(c[col]), rtol=1e-14)
+            assert_r(out[col], num(c[col]), rtol=1e-14)
 
 
 def test_gpd_q_sfall_legacy(fixture):
@@ -63,10 +63,9 @@ def test_gpd_q_sfall_legacy(fixture):
                  ("q_eplot", gpd_q(f, 0.99, tail=False, legacy=True)),
                  ("sfall", gpd_sfall(f, p, legacy=True))]
         for key, res in cases:  # grid + spline: identical to R
-            np.testing.assert_array_equal(res.as_series().to_numpy(), num(c[key]),
-                                          err_msg=f"{c['data']} {key}")
+            assert_r(res.as_series().to_numpy(), num(c[key]), err_msg=f"{c['data']} {key}")
         wald = gpd_q(f, p, ci_type="wald", legacy=True)
-        np.testing.assert_allclose(wald.as_series().to_numpy(), num(c["q_wald"]), rtol=1e-14)
+        assert_r(wald.as_series().to_numpy(), num(c["q_wald"]), rtol=1e-14)
 
 
 def test_rlevel_legacy(fixture):
@@ -75,9 +74,9 @@ def test_rlevel_legacy(fixture):
         block = b if isinstance(b, str) else _opt(b)
         block = None if block is None else (block if isinstance(block, str) else int(block))
         f = gev(DATA[c["data"]](), block=block, legacy=True)
-        assert f.nllh_final == scalar(c["nllh_final"])
+        assert_r(f.nllh_final, scalar(c["nllh_final"]))
         res = rlevel_gev(f, scalar(c["k_blocks"]), legacy=True)
-        np.testing.assert_array_equal(list(res), num(c["rlevel"]))
+        assert_r(list(res), num(c["rlevel"]))
 
 
 # ------------------------------------------------- fixed behaviour, checked

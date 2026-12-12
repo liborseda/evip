@@ -14,7 +14,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import corr, num, scalar
+from conftest import assert_r, corr, num, scalar
 
 from evip import block_maxima, load_dataset
 from evip.bmax import gev, gumbel
@@ -48,20 +48,20 @@ def _r_step_ok(fit):
 
 
 def _check_fit(fit, ref, *, par_rtol, se_rtol, nll_atol):
-    np.testing.assert_allclose(fit.par_ests.to_numpy(), num(ref["par_ests"]), rtol=par_rtol)
+    assert_r(fit.par_ests.to_numpy(), num(ref["par_ests"]), rtol=par_rtol)
     if not fit.legacy and not _r_step_ok(fit):
         se_rtol = None
     if se_rtol is None:
         if ref.get("nllh_final") is not None and not np.isnan(scalar(ref["nllh_final"])):
-            assert fit.nllh_final == pytest.approx(scalar(ref["nllh_final"]), abs=nll_atol)
+            assert_r(fit.nllh_final, scalar(ref["nllh_final"]), atol=nll_atol)
         return
-    np.testing.assert_allclose(fit.par_ses.to_numpy(), num(ref["par_ses"]), rtol=se_rtol)
+    assert_r(fit.par_ses.to_numpy(), num(ref["par_ses"]), rtol=se_rtol)
     # Off-diagonal covariances can be near zero, so compare the correlation
     # matrix with an absolute tolerance (the diagonal is covered by par_ses).
     vc_ref = num(ref["varcov"]).reshape(fit.varcov.shape, order="F")
-    np.testing.assert_allclose(corr(fit.varcov), corr(vc_ref), rtol=0, atol=se_rtol * 10)
+    assert_r(corr(fit.varcov), corr(vc_ref), atol=se_rtol * 10)
     if ref.get("nllh_final") is not None and not np.isnan(scalar(ref["nllh_final"])):
-        assert fit.nllh_final == pytest.approx(scalar(ref["nllh_final"]), abs=nll_atol)
+        assert_r(fit.nllh_final, scalar(ref["nllh_final"]), atol=nll_atol)
 
 
 def test_gpd(fixture):
@@ -153,8 +153,8 @@ def test_riskmeasures(fixture):
     fit = gpd(load_dataset("danish"), threshold=10, legacy=True)
     rm = riskmeasures(fit, num(ref["p"]))
     assert list(rm.columns) == ["p", "quantile", "sfall"]
-    np.testing.assert_allclose(rm["quantile"], num(ref["quantile"]), rtol=1e-15)
-    np.testing.assert_allclose(rm["sfall"], num(ref["sfall"]), rtol=1e-15)
+    assert_r(rm["quantile"], num(ref["quantile"]), rtol=1e-15)
+    assert_r(rm["sfall"], num(ref["sfall"]), rtol=1e-15)
 
 
 def test_riskmeasures_edge_cases():

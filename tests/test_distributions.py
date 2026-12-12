@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from conftest import num, scalar
+from conftest import assert_r, num, scalar
 from scipy import integrate
 
 from evip.distributions import dgev, dgpd, pgev, pgpd, qgev, qgpd, rgev, rgpd
@@ -19,8 +19,7 @@ def test_legacy_reproduces_r_exactly(fixture):
         xi, loc, sc = scalar(c["xi"]), scalar(c["loc"]), scalar(c["scale"])
         for name, f in FUNCS.items():
             arg = num(c["p"] if name.startswith("q") else c["x"])
-            np.testing.assert_array_equal(f(arg, xi, loc, sc, legacy=True), num(c[name]),
-                                          err_msg=f"{name} xi={xi}")
+            assert_r(f(arg, xi, loc, sc, legacy=True), num(c[name]), err_msg=f"{name} xi={xi}")
 
 
 def test_legacy_follows_r_pow_at_infinity():

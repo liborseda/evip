@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import corr, num, scalar
+from conftest import assert_r, corr, num, scalar
 
 from evip import load_dataset
 from evip.potpp import pot
@@ -48,9 +48,9 @@ def test_pot_legacy_matches_r(fixture):
         if isinstance(t, pd.DatetimeIndex):
             t = (t - pd.Timestamp(0)) / pd.Timedelta(days=1)
         np.testing.assert_array_equal(np.asarray(t, float), num(ref["days"]))
-        np.testing.assert_array_equal(f.par_ests.to_numpy(), num(ref["par_ests"]))
-        assert f.nllh_final == scalar(ref["nllh_final"])
-        np.testing.assert_allclose(f.par_ses.to_numpy(), num(ref["par_ses"]), rtol=1e-14)
+        assert_r(f.par_ests.to_numpy(), num(ref["par_ests"]))
+        assert_r(f.nllh_final, scalar(ref["nllh_final"]))
+        assert_r(f.par_ses.to_numpy(), num(ref["par_ses"]), rtol=1e-14)
 
 
 def test_pot_default_matches_tight_r(fixture):
@@ -68,9 +68,9 @@ def test_pot_fit_feeds_tail_functions(fixture):
     for c in _cases(fixture):
         f = _fit(c, legacy=True)
         rm = riskmeasures(f, [0.99, 0.999])
-        np.testing.assert_allclose(np.r_[rm["quantile"], rm["sfall"]], num(c["risk"]), rtol=1e-15)
-        np.testing.assert_array_equal(list(gpd_q(f, 0.999, legacy=True)), num(c["gpdq"]))
-        np.testing.assert_array_equal(list(gpd_sfall(f, 0.999, legacy=True)), num(c["sfall"]))
+        assert_r(np.r_[rm["quantile"], rm["sfall"]], num(c["risk"]), rtol=1e-15)
+        assert_r(list(gpd_q(f, 0.999, legacy=True)), num(c["gpdq"]))
+        assert_r(list(gpd_sfall(f, 0.999, legacy=True)), num(c["sfall"]))
     with pytest.raises(TypeError, match="Wald"):
         gpd_q(f, 0.99, ci_type="wald")
 

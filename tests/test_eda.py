@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import num, scalar
+from conftest import assert_r, num, scalar
 
 from evip import load_dataset
 from evip.eda import emplot, exindex, hill, meplot, qplot, records
@@ -36,12 +36,12 @@ def test_meplot(fixture):
         omit = int(scalar(c["omit"]))
         out = meplot(_data(c["data"]), omit=omit, legacy=True)
         np.testing.assert_array_equal(out["threshold"], num(c["x"]))
-        np.testing.assert_array_equal(out["mean_excess"], num(c["y"]))
+        assert_r(out["mean_excess"], num(c["y"]))
         fixed = meplot(_data(c["data"]), omit=omit)
         # the fixed version drops exactly `omit` points and never adds a NaN
         npts = np.unique(np.asarray(_data(c["data"]), dtype=float)).size - 1
         assert len(fixed) == npts - omit and not fixed.isna().any().any()
-        np.testing.assert_array_equal(fixed["mean_excess"], num(c["y"])[: len(fixed)])
+        assert_r(fixed["mean_excess"], num(c["y"])[: len(fixed)])
 
 
 def test_meplot_definition():
@@ -60,8 +60,8 @@ def test_qplot(fixture):
             np.testing.assert_array_equal(q.x, num(c["x"]))
             # legacy: evir's qgpd; default: scipy's. The line is a least-squares
             # fit by SVD, R's lsfit by QR
-            np.testing.assert_allclose(q.y, num(c["y"]), rtol=0 if leg else 1e-12)
-            np.testing.assert_allclose([q.intercept, q.slope], num(c["coef"]), rtol=1e-14)
+            assert_r(q.y, num(c["y"]), rtol=0 if leg else 1e-12)
+            assert_r([q.intercept, q.slope], num(c["coef"]), rtol=1e-14)
 
 
 def test_hill(fixture):
@@ -71,7 +71,7 @@ def test_hill(fixture):
         x = _data(c["data"])
         out = hill(x, legacy=True, **kw)
         np.testing.assert_array_equal(out["k"], num(c["x"]))
-        np.testing.assert_array_equal(out["estimate"], num(c["y"]))
+        assert_r(out["estimate"], num(c["y"]))
         fixed = hill(x, **kw)
         has_nonpos = (np.asarray(x) <= 0).any()
         if c["option"] == "quantile" and has_nonpos:
@@ -79,9 +79,9 @@ def test_hill(fixture):
             n, npos = len(x), int((np.asarray(x) > 0).sum())
             xi_k = hill(x, option="xi", start=kw["start"], end=kw["end"])["estimate"].to_numpy()
             ratio = fixed["estimate"].to_numpy() / num(c["y"])
-            np.testing.assert_allclose(ratio, (n / npos) ** -xi_k, rtol=1e-14)
+            assert_r(ratio, (n / npos) ** -xi_k, rtol=1e-14)
         else:
-            np.testing.assert_array_equal(fixed["estimate"], num(c["y"]))
+            assert_r(fixed["estimate"], num(c["y"]))
 
 
 def test_hill_quantile_warns_where_evir_says_the_graph_may_look_strange():
@@ -112,7 +112,7 @@ def test_records(fixture):
     for c in fixture("eda")["records"]:
         out = records(_data(c["data"]))
         for col in ("number", "record", "trial", "expected", "se"):
-            np.testing.assert_array_equal(out[col], num(c[col]))
+            assert_r(out[col], num(c[col]))
 
 
 def test_exindex(fixture):
@@ -123,7 +123,7 @@ def test_exindex(fixture):
         x = _data(c["data"])
         out = exindex(x, b, legacy=True, **kw)
         for col in ("N", "K", "un", "theta2", "theta"):
-            np.testing.assert_array_equal(out[col], num(c[col]), err_msg=f"{c['data']} {b} {col}")
+            assert_r(out[col], num(c[col]), err_msg=f"{c['data']} {b} {col}")
 
 
 def test_records_ignore_nan():

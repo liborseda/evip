@@ -7,7 +7,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-from conftest import num, scalar
+from conftest import assert_r, num, scalar
 
 from evip import load_dataset
 from evip.bvpot import _bv_nll, _bv_nll_legacy, gpdbiv, interpret_gpdbiv
@@ -39,13 +39,13 @@ def _check(f, r):
     np.testing.assert_array_equal(f.data2, num(r["data2"]))
     np.testing.assert_array_equal(f.delta1, num(r["delta1"]) == 1)
     np.testing.assert_array_equal(f.delta2, num(r["delta2"]) == 1)
-    assert f.alpha == scalar(r["alpha"])
-    assert f.alpha_se == pytest.approx(scalar(r["alpha_se"]), rel=1e-14)
+    assert_r(f.alpha, scalar(r["alpha"]))
+    assert_r(f.alpha_se, scalar(r["alpha_se"]), rtol=1e-14)
     for k in ("par_ests1", "par_ests2"):
-        np.testing.assert_array_equal(getattr(f, k).to_numpy(), num(r[k]))
+        assert_r(getattr(f, k).to_numpy(), num(r[k]))
     for k in ("par_ses1", "par_ses2"):
-        np.testing.assert_allclose(getattr(f, k).to_numpy(), num(r[k]), rtol=1e-14)
-    assert f.nllh_final == scalar(r["nllh_final"])
+        assert_r(getattr(f, k).to_numpy(), num(r[k]), rtol=1e-14)
+    assert_r(f.nllh_final, scalar(r["nllh_final"]))
     assert f.convergence == scalar(r["converged"])
 
 
@@ -55,7 +55,7 @@ def test_legacy_matches_r(cases):
         _check(f, c["default"])
         for pt in c["interpret"]:
             got = interpret_gpdbiv(f, scalar(pt["x"]), scalar(pt["y"]))
-            np.testing.assert_array_equal(got.to_numpy(), num(pt["probs"]))
+            assert_r(got.to_numpy(), num(pt["probs"]))
 
 
 @pytest.mark.filterwarnings("ignore:one-dimensional optimization by Nelder-Mead")
@@ -70,7 +70,7 @@ def test_legacy_likelihood_at_start(cases):
     # gpdbiv(..., control = list(maxit = 0)) returns the likelihood at the start
     for c in cases:
         f = gpdbiv(B, S, legacy=True, control={"maxit": 0}, **_kw(c))
-        assert f.nllh_final == scalar(c["nllh_start"])
+        assert_r(f.nllh_final, scalar(c["nllh_start"]))
 
 
 def _data_dict(fit):

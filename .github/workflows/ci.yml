@@ -11,20 +11,35 @@ permissions:
 
 jobs:
   test:
-    name: Python ${{ matrix.python }}, ${{ matrix.deps }} dependencies
-    # x86-64 Linux, where the R fixtures were made: the legacy tests are bit-exact
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.deps }} dependencies
+    # ubuntu-24.04 is x86-64 Linux like the R fixtures, so the legacy tests are
+    # bit-exact there; elsewhere they compare to PORTABLE_RTOL (tests/conftest.py)
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
         include:
-          - python: "3.10"
+          - os: ubuntu-24.04
+            python: "3.10"
             deps: minimum
             install: numpy==1.24.0 scipy==1.10.0 pandas==2.0.0 matplotlib==3.7.0 pytest==7.0.0 dist/*.whl
-          - python: "3.15"
+          - os: ubuntu-24.04
+            python: "3.15"
             deps: latest
             install: '"$(echo dist/*.whl)[dev,docs]"'
+            checks: true
+          - os: macos-latest
+            python: "3.15"
+            deps: latest
+            install: '"$(echo dist/*.whl)[plot]" pytest'
+          - os: windows-latest
+            python: "3.15"
+            deps: latest
+            install: '"$(echo dist/*.whl)[plot]" pytest'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,10 +52,10 @@ jobs:
           pip wheel --no-deps -w dist .
           pip install ${{ matrix.install }}
       - run: pytest -q
-      - if: matrix.deps == 'latest'
+      - if: matrix.checks
         run: ruff check src tests scripts
-      - if: matrix.deps == 'latest'
+      - if: matrix.checks
         run: mypy
-      - if: matrix.deps == 'latest'
+      - if: matrix.checks
         name: Execute the guide notebooks
         run: python scripts/build_notebooks.py

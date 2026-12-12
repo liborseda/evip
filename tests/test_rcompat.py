@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 import pytest
-from conftest import num, scalar
+from conftest import assert_r, num, scalar
 
 from evip import _rcompat as rc
 
@@ -48,8 +48,7 @@ def test_optimhess_is_exact(fixture):
         a, b = th[1] - th[0] * th[0], 1 - th[0]
         return 100 * (a * a) + b * b + math.exp(th[2] * th[0])
 
-    np.testing.assert_array_equal(rc.optimhess(rosen, num(oh["rosen_par"])),
-                                  num(oh["rosen_hess"]).reshape(3, 3))
+    assert_r(rc.optimhess(rosen, num(oh["rosen_par"])), num(oh["rosen_hess"]).reshape(3, 3))
     exc = [float(e) for e in num(oh["gpd_excess"])]
 
     def nll(theta):
@@ -60,8 +59,7 @@ def test_optimhess_is_exact(fixture):
         return len(exc) * math.log(beta) + (1 + xi) * rc.r_sum(y)
 
     for par, hess in (("gpd_par", "gpd_hess"), ("gpd_par2", "gpd_hess2")):
-        np.testing.assert_array_equal(rc.optimhess(nll, num(oh[par])),
-                                      num(oh[hess]).reshape(2, 2))
+        assert_r(rc.optimhess(nll, num(oh[par])), num(oh[hess]).reshape(2, 2))
 
 
 @pytest.mark.skipif(np.finfo(np.longdouble).nmant != 63,
@@ -96,7 +94,7 @@ def test_lowess_matches_r(fixture):
 
 def test_acf_matches_r(fixture):
     a = fixture("plothelpers")["acf"]
-    np.testing.assert_array_equal(rc.acf(num(a["x"]), 20), num(a["acf"]))
+    assert_r(rc.acf(num(a["x"]), 20), num(a["acf"]))
     d = rc.acf(np.arange(10.0) ** 2)
     assert d.size == 10 and d[0] == 1
     assert num(a["acf_default"]).size == rc.acf(np.ones(109) + np.arange(109) % 3).size
