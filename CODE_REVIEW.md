@@ -1,6 +1,6 @@
 # Code review of evip
 
-Reviewed at commit `f601ebe` (`main`, 2026-12-08): every file in `src/evip`
+Reviewed at commit `b6ecbca` (`main`, 2026-12-08): every file in `src/evip`
 (3,371 lines), plus a skim of tests, scripts, docs and packaging. The review
 changed no source code. The one edit made along the way is the `CLAUDE.md`
 correction described in P1-1 (its own commit).
@@ -32,14 +32,14 @@ elsewhere:
   about 100 edge-case calls).
 - *read*: from reading the code only; treat it as a lead, not a fact.
 - Effort: **S** under an hour, **M** a few hours, **L** a day or more.
-- Line numbers refer to `f601ebe` and will drift; `pot.py` has since been renamed
+- Line numbers refer to `b6ecbca` and will drift; `pot.py` has since been renamed
   `tails.py` (P2-1).
 
 ## Status (updated 2026-12-10)
 
-**Fixed:** P1-1 (`1b2e588`), P1-2 (`b797650`), P1-3 (`ccf470f`), P1-4
-(`4a44255`), P2-1 (`38b9cb4`), P2-2 (`ff89cb0`); in round 2 (below:
-`4083945`, `37e4611`, `78b00b1` and the docs/tests commit after them) P2-3,
+**Fixed:** P1-1 (`016d345`), P1-2 (`7f51017`), P1-3 (`74e0593`), P1-4
+(`3c9b2fe`), P2-1 (`09702ff`), P2-2 (`9cd28f9`); in round 2 (below:
+`83d8e15`, `3e50019`, `36bb3e3` and the docs/tests commit after them) P2-3,
 P2-6 (except the version number), P3-1 to P3-9, P3-13, P3-15; in round 3
 (below) P2-4, P2-7, P3-10, P3-16, and parts of P2-8 to P2-10; on 2026-12-10
 P2-8 (CI) and, in round 4 (below), P2-5, P2-9, P2-10 and P3-12. Each fixed
@@ -89,7 +89,7 @@ the end: the R generator re-run (all 11 fixtures byte-identical), the suite
 on Python 3.10 with the declared minimum versions (numpy 1.24.0, scipy 1.10.0,
 pandas 2.0.0, matplotlib 3.7.0, pytest 7.0.0: 188 passed, the bit-exact tests
 included), and a fuzz of every public function and plot with empty, tiny,
-NaN, infinite and mistyped arguments. Commits `3288f7b` to `7563d93` and the
+NaN, infinite and mistyped arguments. Commits `2733844` to `36b15c8` and the
 wrap-up after them.
 
 Bugs fixed:
@@ -199,7 +199,7 @@ than logic (P2-9).
 
 ### P1-1 `CLAUDE.md` promises a laptop auto-pull that was never set up (verified, S)
 
-> **Fixed in `1b2e588`**: the claim is gone from `CLAUDE.md`. The laptop still
+> **Fixed in `016d345`**: the claim is gone from `CLAUDE.md`. The laptop still
 > needs a manual `git pull`, or the timer from Appendix A.
 
 `CLAUDE.md` ("Conventions") said the laptop "pulls by itself via a systemd user
@@ -217,7 +217,7 @@ once: Appendix A (untested on Omarchy).
 
 ### P1-2 `converged` holds R's convergence code, so 0 means success (verified, S)
 
-> **Fixed in `b797650`.** The four fit classes store `convergence` (R's code,
+> **Fixed in `7f51017`.** The four fit classes store `convergence` (R's code,
 > `None` for PWM) and expose `converged` as a read-only `bool` through
 > `ConvergenceMixin` in `_optim.py`. Covered by `tests/test_api.py`, explained
 > in `docs/differences.md`.
@@ -236,7 +236,7 @@ optimiser ran). Update the four `summary()` strings, `tests/test_fits.py:76`
 
 ### P1-3 Time-based functions silently assume a sorted index (verified, S)
 
-> **Fixed in `ccf470f`** (logged as B18). The rule chosen: an unsorted index is
+> **Fixed in `74e0593`** (logged as B18). The rule chosen: an unsorted index is
 > *sorted* (stable) with a `UserWarning`, and missing times raise `ValueError`.
 > It is `utils.time_ordered`, used by `pot`, `decluster` and `plot_decluster`;
 > tests in `tests/test_validation.py`.
@@ -256,7 +256,7 @@ shuffled-input test.
 
 ### P1-4 Bad input gives cryptic exceptions or degenerate "fits" (verified, M)
 
-> **Fixed in `4a44255`** with `evip/_validate.py`: every row of the table now
+> **Fixed in `3c9b2fe`** with `evip/_validate.py`: every row of the table now
 > raises a `ValueError` that names the problem, one test per row in
 > `tests/test_validation.py`. Choices made: minimum sizes are parameters + 1
 > (`gev` 4, `gumbel` 3, `gpd` 3, `pot` 4, the last counted after declustering);
@@ -300,7 +300,7 @@ per row of the table. This is the most valuable item in the list.
 
 ### P2-1 `evip.pot` is both a module and a function (verified, S)
 
-> **Fixed in `38b9cb4`.** The module is now `evip/tails.py`; the import-order
+> **Fixed in `09702ff`.** The module is now `evip/tails.py`; the import-order
 > hack is gone and `tests/test_api.py` checks that no submodule shares a name
 > with a public name.
 
@@ -313,7 +313,7 @@ paths are not yet anyone's API.
 
 ### P2-2 Three copies of the profile-likelihood interval tail (read, M)
 
-> **Fixed in `ff89cb0`:** `_profile.bracket_scale` and `_profile.profile_ci`,
+> **Fixed in `9cd28f9`:** `_profile.bracket_scale` and `_profile.profile_ci`,
 > plus `tails._tail_ci` for the two GPD functions. The results are bit for bit
 > the same (17 interval calls compared with hex floats before and after). The
 > quantile's SE as bracketing scale for the expected shortfall is kept, with a
@@ -331,7 +331,7 @@ change the bracketing heuristic. The `legacy` branches stay separate.
 
 ### P2-3 Two different functions called `_rpow` (verified, S)
 
-> **Fixed in `4083945`:** the scalar one is `_rcompat.r_pow` (bvpot imports it
+> **Fixed in `83d8e15`:** the scalar one is `_rcompat.r_pow` (bvpot imports it
 > from there); the array one, used only in `distributions`, is `_pow`.
 
 `distributions.py:33` is the array version (adds `+ 0.0` so `-0.0` behaves as in
@@ -342,7 +342,7 @@ error gives `nan`). `bvpot.py:31` imports the second from `pot`. Move both to
 ### P2-4 Optimiser plumbing is written twice (read, M)
 
 > **Fixed:** one restart loop (`nmmin_restarted`), one gradient (`fmingr`)
-> in `4083945`; in round 3 `Profile` counts points that hit `maxit` and
+> in `83d8e15`; in round 3 `Profile` counts points that hit `maxit` and
 > `profile_ci` warns about them.
 
 - Restart loops: `minimize_nll` (`_optim.py:175`: up to 5 restarts, reltol 1e-13)

@@ -120,7 +120,7 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   in `src/evip/__init__.py` (`__version__`); the user chose 0.0.1 for the
   first release. PyPI only accepts a run on the tag `v<version>`; a version
   can never be uploaded twice, so try TestPyPI first.
-- **0.0.1 was released on 2026-12-12** (tag `v0.0.1` at 06f5c43). Next
+- **0.0.1 was released on 2026-12-12** (tag `v0.0.1` at b94ed6a). Next
   release: bump `__version__`, push, then the user publishes a GitHub release
   with a new tag `v<version>` on `main`; that starts `release.yml`, whose
   `pypi` job waits for the user's approval in the Actions tab (a required
@@ -145,5 +145,11 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
 - Style (user's request): lean code, no filler. Docstrings say what a caller
   needs and cite bug ids; evir's details live in `docs/differences.md`.
   Refactors keep results bit-identical unless a change is intended and logged.
+- Commits are authored and committed by the user, Libor Seda (GitHub
+  `liborseda`), who directs the work; Claude is credited by the trailers.
+  In a fresh clone, before the first commit: `git config user.name "Libor
+  Seda"` and `git config user.email "$(git log -1 --format=%ae)"`. The
+  history up to 2026-12-12 was rewritten from "Claude" to the user that day
+  (same trees, dates and messages; hashes in `CODE_REVIEW.md` updated).
 - Commit messages end with the session's Co-Authored-By / Claude-Session lines.
 - Keep tool output small (grep test summaries; avoid printing fixtures).
