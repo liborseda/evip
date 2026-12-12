@@ -7,7 +7,7 @@ evir is Alec Stephenson's R port of Alexander McNeil's S-PLUS library **EVIS**,
 later maintained by Bernhard Pfaff. Licensed GPL-2.0-or-later, like the original.
 
 Status: the port is complete: every evir function and dataset, evir's plots
-(`evip.plot`, matplotlib) and [guides](#guides). [`PORT_PLAN.md`](https://github.com/liborseda/evip/blob/main/PORT_PLAN.md)
+(`evip.plot`, matplotlib) and [guides](#documentation). [`PORT_PLAN.md`](https://github.com/liborseda/evip/blob/main/PORT_PLAN.md)
 records how it was planned.
 
 Known evir bugs are fixed by default; functions whose numbers differ from evir
@@ -82,22 +82,28 @@ bv.plot("survival")                          # contours of P(X > x, Y > y)
 | `sp.raw` | 8415 | 1960-01-04 – 1993-06-11 | S&P 500 daily closes |
 | `spto87` | 6985 | 1960-01-05 – 1987-10-16 | S&P 500 daily returns in % (simple returns; evir says log returns) |
 
-## Guides
+## Documentation
 
-Jupyter notebooks in [`notebooks/`](https://github.com/liborseda/evip/tree/main/notebooks),
-with outputs:
+[liborseda.github.io/evip](https://liborseda.github.io/evip/): the guides
+with their outputs, the API reference and the differences from evir.
 
-| notebook | topic |
+| guide | topic |
 |---|---|
-| [00 Introduction](https://github.com/liborseda/evip/blob/main/notebooks/00_introduction.ipynb) | EVT in brief, GEV and GPD, the data sets, a map of the package |
-| [01 Danish fire losses](https://github.com/liborseda/evip/blob/main/notebooks/01_danish_fire_pot.ipynb) | peaks over thresholds step by step: tail diagnostics, GPD fit, VaR and expected shortfall with profile-likelihood intervals, threshold sensitivity |
-| [02 BMW returns](https://github.com/liborseda/evip/blob/main/notebooks/02_bmw_returns_pot.ipynb) | heavy-tailed returns, clustering (extremal index), declustering, the point-process model |
-| [03 S&P 500 and the 1987 crash](https://github.com/liborseda/evip/blob/main/notebooks/03_sp500_block_maxima.ipynb) | block maxima, GEV and Gumbel, return levels |
-| [04 BMW and Siemens](https://github.com/liborseda/evip/blob/main/notebooks/04_bmw_siemens_bivariate.ipynb) | joint extremes with the bivariate logistic model |
-| [05 evir vs evip](https://github.com/liborseda/evip/blob/main/notebooks/05_evir_vs_evip.ipynb) | the bugs evip fixes, and `legacy=True` |
+| [0. Introduction](https://liborseda.github.io/evip/guides/00_introduction.html) | EVT in brief, GEV and GPD, the data sets, a map of the package |
+| [1. Danish fire losses](https://liborseda.github.io/evip/guides/01_danish_fire_pot.html) | peaks over thresholds step by step: tail diagnostics, GPD fit, VaR and expected shortfall with profile-likelihood intervals, threshold sensitivity |
+| [2. BMW returns](https://liborseda.github.io/evip/guides/02_bmw_returns_pot.html) | heavy-tailed returns, clustering (extremal index), declustering, the point-process model |
+| [3. S&P 500 and the 1987 crash](https://liborseda.github.io/evip/guides/03_sp500_block_maxima.html) | block maxima, GEV and Gumbel, return levels |
+| [4. BMW and Siemens](https://liborseda.github.io/evip/guides/04_bmw_siemens_bivariate.html) | joint extremes with the bivariate logistic model |
+| [5. evir vs evip](https://liborseda.github.io/evip/guides/05_evir_vs_evip.html) | the bugs evip fixes, and `legacy=True` |
 
-They are generated and executed by `scripts/build_notebooks.py`
-(`pip install -e ".[docs]"`).
+The guides' sources are MyST notebooks in
+[`notebooks/`](https://github.com/liborseda/evip/tree/main/notebooks) (open
+them in Jupyter with jupytext). To build the site (`pip install -e ".[docs]"`):
+
+```bash
+python scripts/build_notebooks.py               # execute the guides into docs/guides
+sphinx-build -W docs docs/_build/html
+```
 
 ## Development
 
@@ -115,7 +121,8 @@ fixtures were made on, and to 1e-5 elsewhere (`tests/conftest.py`).
 CI (`.github/workflows/ci.yml`) builds the wheel and runs the tests against it
 on Linux with Python 3.10 and the oldest supported numpy, scipy, pandas and
 matplotlib, and with Python 3.15 and the latest on Linux, macOS and Windows;
-on Linux it also runs ruff and mypy and executes the guide notebooks.
+on Linux it also runs ruff and mypy. `.github/workflows/docs.yml` executes the
+guides, builds the site and publishes it on GitHub Pages.
 
 Reference outputs come from R itself: `tests/reference/generate_reference.R`
 (needs R and evir 1.7-4) writes the fixtures in `tests/reference/fixtures/`,

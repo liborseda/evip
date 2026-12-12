@@ -1,0 +1,5 @@
+/* pandas tables in the guides: no grid (pandas writes border="1") */
+table.dataframe { border: none; border-collapse: collapse; font-size: 0.85em; }
+table.dataframe th, table.dataframe td {
+  border: none; border-bottom: 1px solid var(--color-background-border); padding: 0.2em 0.7em;
+}

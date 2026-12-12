@@ -30,7 +30,7 @@ jobs:
           - os: ubuntu-24.04
             python: "3.15"
             deps: latest
-            install: '"$(echo dist/*.whl)[dev,docs]"'
+            install: '"$(echo dist/*.whl)[dev]"'
             checks: true
           - os: macos-latest
             python: "3.15"
@@ -56,6 +56,3 @@ jobs:
         run: ruff check src tests scripts
       - if: matrix.checks
         run: mypy
-      - if: matrix.checks
-        name: Execute the guide notebooks
-        run: python scripts/build_notebooks.py

@@ -29,13 +29,14 @@ classifiers = [
 dependencies = ["numpy>=1.24", "scipy>=1.10", "pandas>=2.0"]
 
 [project.urls]
+Documentation = "https://liborseda.github.io/evip/"
 Repository = "https://github.com/liborseda/evip"
 Issues = "https://github.com/liborseda/evip/issues"
-"Differences from evir" = "https://github.com/liborseda/evip/blob/main/docs/differences.md"
+"Differences from evir" = "https://liborseda.github.io/evip/differences.html"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
-docs = ["matplotlib", "nbformat", "nbclient", "ipykernel"]
+docs = ["matplotlib", "jupytext", "myst-nb", "sphinx", "furo"]
 # ruff, mypy: a new minor version can add checks; rdata: scripts/convert_datasets.py
 dev = ["pytest>=7", "ruff~=0.17.6", "mypy~=2.4.1", "pandas-stubs", "scipy-stubs",
        "matplotlib>=3.7", "rdata>=0.11"]

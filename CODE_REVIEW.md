@@ -73,7 +73,8 @@ number (P2-6) stayed 0.0.1 for the first release (PyPI, 2026-12-12).
   and CI builds the notebooks on every run). The first build caught one
   drifted number (BMW extremal index 0.65, now 0.66) and a stale bug range.
   Executed outputs stay in git, so GitHub shows them; builds are
-  reproducible, so a rebuild only adds what changed.
+  reproducible, so a rebuild only adds what changed. *Round 5:* no longer;
+  see P2-9 below.
 
 Checks: golden results identical (85 groups), summaries byte-identical, all
 plots in the notebooks unchanged, 193 tests on Python 3.10 (minimum
@@ -430,8 +431,13 @@ and latest), running `pytest -W error`, `ruff check` and a wheel build.
 ### P2-9 Notebooks: repo growth and number drift (read, S to L)
 
 > **Fixed:** builds are reproducible (fixed cell ids, round 3); CI executes
-> the notebooks; quoted numbers are computed fields (round 4). Outputs stay
-> committed.
+> the notebooks; quoted numbers are computed fields (round 4). Round 5: the
+> guides' sources are MyST notebooks (`notebooks/*.md`, 37 kB in place of
+> 1.4 MB of executed `.ipynb` and a 989-line script of string literals); the
+> executed notebooks are built for the documentation site
+> (`.github/workflows/docs.yml`, GitHub Pages) and are not committed, so git
+> history no longer grows with PNGs. The executed text outputs and filled
+> fields were identical to the last committed notebooks.
 
 `notebooks/` is 1.5 MB, mostly embedded PNG outputs, regenerated wholesale by
 `scripts/build_notebooks.py` (925 lines, the largest Python file in the repo,
