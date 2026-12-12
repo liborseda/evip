@@ -18,7 +18,10 @@ pass.
 
 ## The fixes
 
-Before → after: evir 1.7-4 → patched, on evir's own datasets.
+Before → after: evir 1.7-4 → patched, on evir's own datasets. The ids are
+those of evip's list of differences
+([docs/differences.md](https://github.com/liborseda/evip/blob/main/docs/differences.md)),
+which has more detail on each.
 
 | id | functions | problem | before → after | diff |
 |---|---|---|---|---|
