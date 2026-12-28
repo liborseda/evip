@@ -113,23 +113,15 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   `main`, and leave tags to the user.
 
 ## Releasing
-- `.github/workflows/release.yml` builds, `twine check`s, tests the wheel and
-  publishes with PyPI trusted publishing: the user registers the publisher
-  (owner `liborseda`, repo `evip`, workflow `release.yml`, environment `pypi`
-  on PyPI, `testpypi` on TestPyPI) on each site. The version lives
-  in `src/evip/__init__.py` (`__version__`); the user chose 0.0.1 for the
-  first release. PyPI only accepts a run on the tag `v<version>`; a version
-  can never be uploaded twice, so try TestPyPI first.
-- **0.0.1 was released on 2026-12-12** (tag `v0.0.1` at b94ed6a). Next
-  release: bump `__version__`, push, then the user publishes a GitHub release
-  with a new tag `v<version>` on `main`; that starts `release.yml`, whose
-  `pypi` job waits for the user's approval in the Actions tab (a required
-  reviewer on the environment). Tag pushes from cloud sessions fail ("remote
-  end hung up"), and this session's network cannot download from
-  test-files.pythonhosted.org, so the TestPyPI route (`gh workflow run
-  release.yml -R liborseda/evip -f repository=testpypi`, from `main`) can
-  upload but not be test-installed here. After the upload, check
-  `curl -s https://pypi.org/pypi/evip/json` and install it in a clean venv.
+- Steps and the settings kept outside git: `MAINTAINING.md` (written so that
+  the user can carry on without Claude; keep it that way and up to date).
+- **0.0.1 was released on 2026-12-12** (tag `v0.0.1` at b94ed6a; GitHub had it
+  at 06f5c43, the same tree before the rewrite, until the user moves it).
+  The user publishes the GitHub release and approves the `pypi` job.
+- From cloud sessions tag pushes fail ("remote end hung up") and
+  test-files.pythonhosted.org is blocked: the TestPyPI route (`gh workflow run
+  release.yml -R liborseda/evip -f repository=testpypi`) can upload but not be
+  test-installed here.
 
 ## Conventions
 - **Keep the user's laptop in sync with GitHub** (user's standing request):
@@ -144,7 +136,8 @@ All phases 0–8 done (see `PORT_PLAN.md` §4): the port and the guides.
   Control ever offers the folder, run `git pull --ff-only` there after pushing.
 - Style (user's request): lean code, no filler. Docstrings say what a caller
   needs and cite bug ids; evir's details live in `docs/differences.md`.
-  Refactors keep results bit-identical unless a change is intended and logged.
+  Refactors keep results bit-identical unless a change is intended and logged:
+  compare `scripts/golden.py` snapshots from before and after.
 - Commits are authored and committed by the user, Libor Seda (GitHub
   `liborseda`), who directs the work; Claude is credited by the trailers.
   In a fresh clone, before the first commit: `git config user.name "Libor

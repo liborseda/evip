@@ -136,6 +136,9 @@ The datasets were produced by `scripts/convert_datasets.py` from evir's
 `data/*.rda`, and the tests check them bit-for-bit against a dump made by R
 itself (`tests/reference/dump_datasets.R`).
 
+[`MAINTAINING.md`](https://github.com/liborseda/evip/blob/main/MAINTAINING.md)
+covers releases, the settings kept outside git and backups.
+
 ## Acknowledgments
 
 evip is a translation; the methods, the functions and the datasets come from
