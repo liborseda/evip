@@ -112,8 +112,7 @@ def decluster(series, run: float) -> pd.Series:
     cluster = np.concatenate([[0], np.cumsum(longgaps)])
     values = s.to_numpy()
     starts = np.flatnonzero(np.diff(cluster, prepend=-1))
-    keep = np.array([st + np.argmax(seg)
-                     for st, seg in zip(starts, np.split(values, starts[1:]))])
+    keep = starts + [np.argmax(seg) for seg in np.split(values, starts[1:])]
     return s.iloc[keep]
 
 
